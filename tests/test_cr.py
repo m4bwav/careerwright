@@ -128,3 +128,63 @@ def test_score_weak_answer(tmp_path):
     p.write_text("We worked hard and we shipped it.", encoding="utf-8")
     d = json.loads(run("score", p, "--json").stdout)
     assert d["score"] < 3 and any("short" in n for n in d["notes"])
+
+
+NO_RESULT = "When we were short on testers, I needed to fix the flaky build. I wrote a retry script, I fixed the cache and I added a check."
+
+
+def _env(home):
+    import os
+    return {**os.environ, "CAREERWRIGHT_HOME": str(home)}
+
+
+def test_weak_ranks_logged_result_first(tmp_path):
+    env = _env(tmp_path / "home")
+    weak = tmp_path / "weak.txt"
+    weak.write_text(NO_RESULT, encoding="utf-8")
+    for ans, typ in [(FX / "answer.txt", "conflict"), (FX / "answer.txt", "conflict"), (weak, "pressure")]:
+        r = run("score", ans, "--log", "--type", typ, "--app", "1", env=env)
+        assert r.returncode == 0, r.stderr
+    lines = (tmp_path / "home" / "practice.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3
+    row = json.loads(lines[2])
+    assert set(row) == {"date", "app_id", "question_type", "star_part_scores", "total"}
+    assert row["star_part_scores"]["result"] == 0
+    d = json.loads(run("weak", "--json", env=env).stdout)
+    assert d["star_parts"][0]["part"] == "result"
+    assert d["question_types"][0]["type"] == "pressure"
+    assert json.loads(run("weak", "--last", "2", "--json", env=env).stdout)["answers"] == 2
+    out = tmp_path / "q.json"
+    r = run("interview", "--count", "3", "--tech", "0", "--focus-weak", "--out", out, env=env)
+    assert r.returncode == 0, r.stderr
+    qs = json.loads(out.read_text(encoding="utf-8"))["questions"]
+    assert qs[0]["id"] == "pressure" and len(qs) == 3
+    r = run("interview", "--count", "3", "--tech", "0", "--out", out, env=env)
+    assert json.loads(out.read_text(encoding="utf-8"))["questions"][0]["id"] == "conflict"
+
+
+def test_weak_with_no_log(tmp_path):
+    r = run("weak", env=_env(tmp_path / "empty"))
+    assert r.returncode == 0
+    assert "no practice logged" in r.stdout
+
+
+def test_weak_skips_bad_rows_and_validates(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    good = {"date": "2026-12-01", "app_id": None, "question_type": "conflict",
+            "star_part_scores": {"situation": 1, "task": 1, "action": 1, "result": 0}, "total": 3}
+    (home / "practice.jsonl").write_text("[1,2]\n" + '{"total":"abc"}\n' + json.dumps(good) + "\n", encoding="utf-8")
+    env = _env(home)
+    r = run("weak", "--json", env=env)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["answers"] == 1
+    r = run("interview", "--count", "2", "--tech", "0", "--focus-weak", env=env)
+    assert r.returncode == 0, r.stderr
+    r = run("weak", "--last", "0", env=env)
+    assert r.returncode == 2 and "--last" in r.stderr
+    (home / "practice.jsonl").write_text(json.dumps({**good, "question_type": "nope"}) + "\n", encoding="utf-8")
+    r = run("interview", "--count", "2", "--tech", "0", "--focus-weak", env=env)
+    assert r.returncode == 0 and "no logged question type" in r.stderr
+    r = run("score", FX / "answer.txt", "--log", "--type", "nope", env=env)
+    assert r.returncode == 0 and "not a known question id" in r.stderr

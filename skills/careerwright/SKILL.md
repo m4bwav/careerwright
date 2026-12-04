@@ -34,7 +34,7 @@ Three short paragraphs, under 300 words: why this company (one concrete fact fro
 ## Interview prep
 
 1. Company notes (`prep.md` in the application folder): what they sell and to whom, size and funding or public status, recent news from the last six months, the team's stack from the posting and their engineering blog, interview process reports, and three questions to ask them. Cite each fact with its link and date. Template: [references/prep.md](references/prep.md).
-2. Mock interview: `cr.py interview --role "<title>" --posting posting.txt --count 5 --out q.json` writes STAR questions as askwright `text` questions. Start a set with askwright's `ask.py new`, `ask.py add <set> q.json`, lint, serve, and give the link. When answered, read them back, run `cr.py score answer.txt` on each, and return a short critique and a tighter version to rehearse out loud (spoken rehearsal beats reading).
+2. Mock interview: first run `cr.py weak` to see which STAR parts and question types scored lowest before. Then `cr.py interview --role "<title>" --posting posting.txt --count 5 --focus-weak --out q.json` writes STAR questions as askwright `text` questions. Start a set with askwright's `ask.py new`, `ask.py add <set> q.json`, lint, serve, and give the link. When answered, read them back, run `cr.py score answer.txt --log --type <question id> [--app <id>]` on each (the log goes to `CAREERWRIGHT_HOME/practice.jsonl`), and return a short critique and a tighter version to rehearse out loud (spoken rehearsal beats reading).
 3. Behavioural questions follow the posting's stated values; technical ones follow its named tools.
 
 ## Maintenance
