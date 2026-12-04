@@ -518,7 +518,10 @@ def cmd_weak(a):
         die("--last must be 1 or more")
     rows = load_practice(a.last)
     if not rows:
-        print("no practice logged")
+        if a.json:
+            print(json.dumps({"answers": 0, "star_parts": [], "question_types": []}))
+        else:
+            print("no practice logged")
         return
     parts, types = weak_ranking(rows)
     if a.json:

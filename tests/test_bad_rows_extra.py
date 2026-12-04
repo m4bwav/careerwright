@@ -39,3 +39,9 @@ def test_weak_skips_huge_int_and_bool(tmp_path):
     out = subprocess.run([sys.executable, str(CR), "weak"], env=env, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "failure" in out.stdout and "a:" not in out.stdout and "b:" not in out.stdout and "c:" not in out.stdout
+
+
+def test_weak_json_empty_log_is_json(tmp_path):
+    env = dict(os.environ, CAREERWRIGHT_HOME=str(tmp_path))
+    out = subprocess.run([sys.executable, str(CR), "weak", "--json"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0 and json.loads(out.stdout)["answers"] == 0
