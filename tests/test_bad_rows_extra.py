@@ -1,3 +1,4 @@
+# Provenance: harvest alla-career-memory, idea from https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/advanced_llm_apps/llm_apps_with_memory_tutorials/adk_career_coach_agent_memory (Apache-2.0); tests written fresh.
 import json, os, subprocess, sys
 from pathlib import Path
 

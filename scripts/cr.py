@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Practice log (score --log, weak, --focus-weak): written fresh from harvest notes alla-career-memory, idea from https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/advanced_llm_apps/llm_apps_with_memory_tutorials/adk_career_coach_agent_memory (Apache-2.0).
 """careerwright CLI: job-hunt checks and records, standard library only.
 
 Commands:
