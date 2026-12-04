@@ -469,10 +469,10 @@ def load_practice(last=None):
         if line.strip():
             try:
                 r = json.loads(line)
-                nums = [float(r.get("total", 0))]
-                nums += [float(v) for v in (r.get("star_part_scores") or {}).values()]
-                if not all(math.isfinite(n) for n in nums):
-                    continue
+                total = float(r.get("total", 0))
+                part_vals = [float(v) for v in (r.get("star_part_scores") or {}).values()]
+                if not 0 <= total <= 4 or not all(0 <= v <= 1 for v in part_vals):
+                    continue  # also rejects NaN and infinities
                 if not isinstance(r.get("question_type"), (str, type(None))):
                     continue
             except (ValueError, TypeError, AttributeError):
@@ -497,7 +497,7 @@ def weak_ranking(rows):
 def focus_weak(qs, count):
     """Put a question of the weakest logged question type first."""
     rows = load_practice()
-    if not rows:
+    if not rows or count <= 0:
         return qs
     _, types = weak_ranking(rows)
     have = {k for k, _ in qs}
