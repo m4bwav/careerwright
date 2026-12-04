@@ -27,3 +27,15 @@ def test_weak_rejects_out_of_range_and_focus_respects_count_zero(tmp_path):
     out = subprocess.run([sys.executable, str(CR), "interview", "--count", "0", "--tech", "0", "--focus-weak"],
                          env=env, capture_output=True, text=True)
     assert out.returncode == 0 and "conflict" not in out.stdout.lower()
+
+
+def test_weak_skips_huge_int_and_bool(tmp_path):
+    lines = ['{"question_type": "a", "total": ' + "9" * 400 + ', "star_part_scores": {}}',
+             '{"question_type": "b", "total": 1, "star_part_scores": {"result": ' + "9" * 400 + '}}',
+             '{"question_type": "c", "total": true, "star_part_scores": {}}',
+             '{"question_type": "failure", "total": 2, "star_part_scores": {}}']
+    (tmp_path / "practice.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    env = dict(os.environ, CAREERWRIGHT_HOME=str(tmp_path))
+    out = subprocess.run([sys.executable, str(CR), "weak"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert "failure" in out.stdout and "a:" not in out.stdout and "b:" not in out.stdout and "c:" not in out.stdout

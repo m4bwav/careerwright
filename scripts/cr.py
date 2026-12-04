@@ -469,13 +469,15 @@ def load_practice(last=None):
         if line.strip():
             try:
                 r = json.loads(line)
+                if any(isinstance(v, bool) for v in [r.get("total")] + list((r.get("star_part_scores") or {}).values())):
+                    continue
                 total = float(r.get("total", 0))
                 part_vals = [float(v) for v in (r.get("star_part_scores") or {}).values()]
                 if not 0 <= total <= 4 or not all(0 <= v <= 1 for v in part_vals):
                     continue  # also rejects NaN and infinities
                 if not isinstance(r.get("question_type"), (str, type(None))):
                     continue
-            except (ValueError, TypeError, AttributeError):
+            except (ValueError, TypeError, AttributeError, ArithmeticError):
                 continue
             rows.append(r)
     return rows[-last:] if last else rows
