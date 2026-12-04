@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.2.0 (2026-12-03)
-- Mock interviews now remember weak spots. `cr.py score --log [--type T] [--app ID]` appends the STAR part scores to `CAREERWRIGHT_HOME/practice.jsonl`, `cr.py weak [--last N]` ranks STAR parts and question types by lowest mean score, and `cr.py interview --focus-weak` puts the weakest logged type first. Reason: practice left no trace, so each mock interview started blind. Idea from the Apache-2.0 awesome-llm-apps ADK career coach (store facts about the person, read them back before acting), written fresh with no LLM. 14 tests.
+- Mock interviews now remember weak spots. `cr.py score --log [--type T] [--app ID]` appends the STAR part scores to `CAREERWRIGHT_HOME/practice.jsonl`, `cr.py weak [--last N]` ranks STAR parts and question types by lowest mean score, and `cr.py interview --focus-weak` puts the weakest logged type first. Reason: practice left no trace, so each mock interview started blind. Idea from the Apache-2.0 awesome-llm-apps ADK career coach (store facts about the person, read them back before acting), written fresh with no LLM. Bad log rows are skipped, `--last` must be 1 or more, and unknown types get a stderr note. 15 tests.
 
 ## 0.1.0 (2026-11-25)
 - First version: hub skill (tailor, cover letter, tracker, interview prep), references for letters and prep notes, `cr.py` (keywords, lint, render, track, interview, score) with 12 tests. An eval found a tailored resume could carry its own gaps list and fake full keyword coverage; the skill now keeps gaps in the reply.

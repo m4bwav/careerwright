@@ -467,9 +467,12 @@ def load_practice(last=None):
     for line in p.read_text(encoding="utf-8").splitlines():
         if line.strip():
             try:
-                rows.append(json.loads(line))
-            except ValueError:
+                r = json.loads(line)
+                float(r.get("total", 0))
+                [float(v) for v in (r.get("star_part_scores") or {}).values()]
+            except (ValueError, TypeError, AttributeError):
                 continue
+            rows.append(r)
     return rows[-last:] if last else rows
 
 
@@ -499,10 +502,13 @@ def focus_weak(qs, count):
             return [q for q in qs if q[0] == t] + [q for q in qs if q[0] != t]
         if t in known:
             return [(t, known[t])] + qs[: max(0, count - 1)] + qs[count:]
+    print("note: no logged question type matches these questions; order unchanged", file=sys.stderr)
     return qs
 
 
 def cmd_weak(a):
+    if a.last is not None and a.last < 1:
+        die("--last must be 1 or more")
     rows = load_practice(a.last)
     if not rows:
         print("no practice logged")
@@ -525,6 +531,8 @@ def cmd_weak(a):
 def cmd_score(a):
     res = score_star(read_text(a.answer))
     if a.log:
+        if a.type and a.type not in dict(BEHAVIOURAL) and not a.type.startswith("tech-"):
+            print(f"warning: '{a.type}' is not a known question id (use an id from cr.py interview)", file=sys.stderr)
         row = {"date": dt.date.today().isoformat(), "app_id": a.app, "question_type": a.type or "general",
                "star_part_scores": {k: int(v) for k, v in res["parts"].items()}, "total": res["score"]}
         p = practice_path()
