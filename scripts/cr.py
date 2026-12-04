@@ -17,6 +17,7 @@ validation error.
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import re
 import sys
@@ -468,8 +469,12 @@ def load_practice(last=None):
         if line.strip():
             try:
                 r = json.loads(line)
-                float(r.get("total", 0))
-                [float(v) for v in (r.get("star_part_scores") or {}).values()]
+                nums = [float(r.get("total", 0))]
+                nums += [float(v) for v in (r.get("star_part_scores") or {}).values()]
+                if not all(math.isfinite(n) for n in nums):
+                    continue
+                if not isinstance(r.get("question_type"), (str, type(None))):
+                    continue
             except (ValueError, TypeError, AttributeError):
                 continue
             rows.append(r)
