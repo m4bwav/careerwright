@@ -8,6 +8,8 @@ Commands:
   track add|move|list|due     application tracker (JSON file)
   track import-leads LEADS.md add leads from a markdown list to the tracker
   interview                   STAR mock-interview questions as an askwright file
+  score ANSWER [--log]        STAR rubric for an answer; --log keeps it in practice.jsonl
+  weak [--last N]             STAR parts and question types with the lowest mean score
 
 Data lives in CAREERWRIGHT_HOME (default ~/.careerwright). Exit 2 is a usage or
 validation error.
@@ -406,6 +408,8 @@ def cmd_interview(a):
     for t in posting_terms:
         slug = re.sub(r'[^a-z0-9]+', '-', t.replace('#', 'sharp').replace('+', 'plus').replace('.', 'dot')).strip('-')
         qs.append((f"tech-{slug}", f"The posting stresses {t}. Walk me through the hardest thing you have built or fixed with {t}. What did you do yourself?"))
+    if a.focus_weak:
+        qs = focus_weak(qs, a.count)
     out = []
     for key, q in qs:
         out.append({
@@ -446,8 +450,87 @@ def score_star(text):
     return {"parts": parts, "words": words, "score": sum(parts.values()), "notes": notes}
 
 
+# ---------- practice log ----------
+# Idea: awesome-llm-apps adk_career_coach_agent_memory (Apache-2.0), written fresh.
+# Keep facts about the person (scored answers), not the coach's output, and read
+# them back before the next practice.
+
+def practice_path():
+    return home() / "practice.jsonl"
+
+
+def load_practice(last=None):
+    p = practice_path()
+    if not p.exists():
+        return []
+    rows = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    return rows[-last:] if last else rows
+
+
+def weak_ranking(rows):
+    """Mean score per STAR part (0-1) and per question type (total 0-4), lowest first."""
+    parts, types = {}, {}
+    for r in rows:
+        for k, v in (r.get("star_part_scores") or {}).items():
+            parts.setdefault(k, []).append(float(v))
+        types.setdefault(r.get("question_type") or "general", []).append(float(r.get("total", 0)))
+
+    def mean(d):
+        return sorted(((k, round(sum(v) / len(v), 2), len(v)) for k, v in d.items()), key=lambda x: (x[1], x[0]))
+    return mean(parts), mean(types)
+
+
+def focus_weak(qs, count):
+    """Put a question of the weakest logged question type first."""
+    rows = load_practice()
+    if not rows:
+        return qs
+    _, types = weak_ranking(rows)
+    have = {k for k, _ in qs}
+    known = dict(BEHAVIOURAL)
+    for t, _, _ in types:
+        if t in have:
+            return [q for q in qs if q[0] == t] + [q for q in qs if q[0] != t]
+        if t in known:
+            return [(t, known[t])] + qs[: max(0, count - 1)] + qs[count:]
+    return qs
+
+
+def cmd_weak(a):
+    rows = load_practice(a.last)
+    if not rows:
+        print("no practice logged")
+        return
+    parts, types = weak_ranking(rows)
+    if a.json:
+        print(json.dumps({"answers": len(rows),
+                          "star_parts": [{"part": k, "mean": m, "n": n} for k, m, n in parts],
+                          "question_types": [{"type": k, "mean": m, "n": n} for k, m, n in types]}, indent=2))
+        return
+    print(f"{len(rows)} logged answer(s), weakest first")
+    print("STAR parts (mean 0-1):")
+    for k, m, n in parts:
+        print(f"  {k}: {m} ({n})")
+    print("question types (mean total 0-4):")
+    for k, m, n in types:
+        print(f"  {k}: {m} ({n})")
+
+
 def cmd_score(a):
     res = score_star(read_text(a.answer))
+    if a.log:
+        row = {"date": dt.date.today().isoformat(), "app_id": a.app, "question_type": a.type or "general",
+               "star_part_scores": {k: int(v) for k, v in res["parts"].items()}, "total": res["score"]}
+        p = practice_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(row) + "\n")
     if a.json:
         print(json.dumps(res, indent=2))
     else:
@@ -479,9 +562,16 @@ def main(argv=None):
     i = sub.add_parser("interview", help="STAR mock-interview questions for askwright")
     i.add_argument("--role"); i.add_argument("--posting"); i.add_argument("--count", type=int, default=5, help="behavioural questions")
     i.add_argument("--tech", type=int, default=2, help="questions on the posting's named technologies")
+    i.add_argument("--focus-weak", action="store_true", help="weakest logged question type first")
     i.add_argument("--out"); i.set_defaults(fn=cmd_interview)
     s = sub.add_parser("score", help="rough STAR rubric for a written answer")
-    s.add_argument("answer"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_score)
+    s.add_argument("answer"); s.add_argument("--json", action="store_true")
+    s.add_argument("--log", action="store_true", help="append the score to CAREERWRIGHT_HOME/practice.jsonl")
+    s.add_argument("--type", help="question type for the log (e.g. conflict, tech-kafka)")
+    s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
+    w = sub.add_parser("weak", help="STAR parts and question types with the lowest mean score")
+    w.add_argument("--last", type=int, help="only the last N logged answers")
+    w.add_argument("--json", action="store_true"); w.set_defaults(fn=cmd_weak)
     a = p.parse_args(argv)
     a.fn(a)
 

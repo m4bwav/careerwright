@@ -21,7 +21,7 @@ careerwright: one hub skill, `skills/careerwright/`. `scripts/cr.py` is the CLI 
 - Tests: `python -m pytest -q`
 - Resume: `python scripts/cr.py keywords posting.txt resume.md`, `cr.py lint resume.docx`, `cr.py render resume.json`
 - Tracker: `cr.py track add|move|list|due|import-leads`
-- Interview: `cr.py interview --role X --posting posting.txt --out q.json`, `cr.py score answer.txt`
+- Interview: `cr.py interview --role X --posting posting.txt --out q.json`, `cr.py score answer.txt [--log --type T --app ID]`, `cr.py weak [--last N]`, `cr.py interview --focus-weak`
 ## everlast (session knowledge, load on demand)
 
 - `ai-docs/INDEX.md` lists what past sessions learned here (solutions with verified commands, decisions with reasons, plans). At the start of a task, scan it and open only the entries whose title or tags match; no line matches: `everlast.py search "<key terms>"` before concluding nothing was recorded. Read `ai-docs/HANDOFF.md` when continuing unfinished work (everlast-resume skill).
