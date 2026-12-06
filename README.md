@@ -14,9 +14,11 @@ It never sends anything. Applications, emails and sign-ins stay with you.
 - **Tracker**: `cr.py track add|move|list|due` keeps applications in a JSON file with stages, history and follow-up dates; `track import-leads leads.md` pulls a markdown lead list into the wishlist.
 - **Mock interviews**: `cr.py interview --role "Backend Engineer" --posting posting.txt --out q.json` writes STAR questions for an askwright page; `cr.py score answer.txt` gives a rough STAR check of a written answer.
 
-Your data lives in `CAREERWRIGHT_HOME` (default `~/.careerwright`), outside the plugin. Needs only Python 3.9+.
+Your data lives in `CAREERWRIGHT_HOME` (default `~/.careerwright`), outside the plugin. Needs only [Python 3.9+](https://github.com/m4bwav/careerwright/wiki/Install-Python).
 
 ## Install
+
+New to this? Start with [Getting started](https://github.com/m4bwav/careerwright/wiki/Getting-Started): it walks through installing Python and the plugin, step by step per OS.
 
 ```
 /plugin marketplace add m4bwav/careerwright
