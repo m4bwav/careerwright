@@ -14,3 +14,10 @@
 - Sources: https://arxiv.org/abs/2610.41866
 - Magnitude: minor
 - Applied: none (note from the institutions backfill, technique-harvest candidates/inst-2026-backfill-keepers.json)
+
+### R-20261221-1 · 2026-12-21 · Interview answer frameworks that close on the look back
+- Summary: an MIT-licensed bank of 152 robotics and automation interview questions, 13 topic files, no links or sources. Its 12 behavioural answers are frameworks, not model answers: 9 name what the interviewer listens for, and the strongest close on what changed afterwards (a process change, a check added). Its README promises a follow-up per question, but 2 of 152 carry one, and its contributing format's difficulty tags appear on none. For careerwright: two of the eight STAR questions (`failure`, `tradeoff`) ask for that look back, and `score` gave an answer that skipped it full marks. `score --type failure|tradeoff` now notes a missing look back, reading only the last two sentences. Hints only: on a held-out set of 20 answers written after the rule was frozen it noted 10 of 10 answers without a look back and 2 of 8 answers with one (a look back phrased without a stock word), and changed no score. The topic questions themselves (PID, kinematics, PLC, ROS) are domain content no target owns.
+- Track: subject
+- Sources: https://github.com/ishandutta2007/Awesome-Automation-Robotics-Interview-QA
+- Magnitude: minor
+- Applied: `cr.py score` look-back note (harvestwright ledger ishandutta2007-awesome-automation-robotics-interview-qa)
