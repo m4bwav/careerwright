@@ -14,3 +14,10 @@
 - Sources: https://arxiv.org/abs/2610.41866
 - Magnitude: minor
 - Applied: none (note from the institutions backfill, technique-harvest candidates/inst-2026-backfill-keepers.json)
+
+### R-20261221-1 · 2026-12-21 · What interviewers say they do now that candidates have AI
+- Summary: A hiring manager asked how to interview developers; the 37 replies fall into four formats. Live task with any AI tool allowed, screen shared, questions while the candidate works, and traps planted in the brief. Conversation only: past projects, design reasoning, no code. Reading and judging unfamiliar code. Supervised writing on an offline machine. The asker used a take-home style task and doubts it still works. For prep: ask the recruiter whether AI is allowed; if it is, practise talking through choices while driving the tool and checking its output aloud. Opinions of forum posters, not a survey.
+- Track: subject
+- Sources: https://news.ycombinator.com/item?id=50903238
+- Magnitude: minor
+- Applied: references/prep.md, The process
