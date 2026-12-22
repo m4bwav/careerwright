@@ -405,8 +405,8 @@ BEHAVIOURAL = [
 # made afterwards (harvestwright: ishandutta2007-awesome-automation-robotics-interview-qa); written fresh.
 LOOKBACK_ASKED = {"failure", "tradeoff"}
 LOOKBACK_RE = re.compile(
-    r"\b(learn(ed|t)|lessons?|takeaway|took (from|away)|in hindsight|looking back|in retrospect|since then|from then on"
-    r"|ever since|these days|today|now|next time|differently|would|should|i'd|we'd|(choice|call|way|it) again|again,? i"
+    r"\b(learn(ed|t)|taught (me|us)|lessons?|takeaway|took (from|away)|in hindsight|looking back|in retrospect|since then|from then on"
+    r"|ever since|these days|today|now|next time|differently|would|should|i['’]d|we['’]d|(choice|call|way|it) again|again,? i"
     r"|afterwards?|after that)\b",
     re.I)
 

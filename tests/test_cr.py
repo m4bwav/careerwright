@@ -156,6 +156,15 @@ def test_score_notes_missing_look_back_only_where_asked(tmp_path):
     assert r.returncode == 0 and "look back" in r.stdout
 
 
+def test_look_back_accepts_curly_apostrophes_and_taught(tmp_path):
+    p = tmp_path / "a.txt"
+    for close in ("I\u2019d split the batch.", "We\u2019d split the batch.", "I'd split the batch.", "We'd split the batch.",
+                  "It taught me to split the batch.", "It taught us to split the batch."):
+        p.write_text(NO_LOOKBACK + " " + close, encoding="utf-8")
+        d = json.loads(run("score", p, "--type", "failure", "--json").stdout)
+        assert d["reflection"] is True and not any("look back" in n for n in d["notes"]), close
+
+
 NO_RESULT = "When we were short on testers, I needed to fix the flaky build. I wrote a retry script, I fixed the cache and I added a check."
 
 
