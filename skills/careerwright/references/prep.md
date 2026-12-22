@@ -16,6 +16,7 @@ Load when writing `prep.md` for an interview.
 
 ## The process
 - Rounds, take-home or live coding, reported length (Glassdoor, levels.fyi, Blind; say how many reports).
+- Whether AI tools are allowed: ask the recruiter. If yes, practise a shared-screen task aloud: say what you ask the tool for, how you check its answer, and look for a trap in the brief. If no, practise explaining past projects and reading unfamiliar code.
 
 ## My stories
 - Map the posting's top needs to the person's STAR stories (one story can serve two questions).

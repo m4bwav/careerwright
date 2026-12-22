@@ -15,7 +15,14 @@
 - Magnitude: minor
 - Applied: none (note from the institutions backfill, technique-harvest candidates/inst-2026-backfill-keepers.json)
 
-### R-20261221-1 · 2026-12-21 · Interview answer frameworks that close on the look back
+### R-20261221-1 · 2026-12-21 · What interviewers say they do now that candidates have AI
+- Summary: A hiring manager asked how to interview developers; the 37 replies fall into four formats. Live task with any AI tool allowed, screen shared, questions while the candidate works, and traps planted in the brief. Conversation only: past projects, design reasoning, no code. Reading and judging unfamiliar code. Supervised writing on an offline machine. The asker used a take-home style task and doubts it still works. For prep: ask the recruiter whether AI is allowed; if it is, practise talking through choices while driving the tool and checking its output aloud. Opinions of forum posters, not a survey.
+- Track: subject
+- Sources: https://news.ycombinator.com/item?id=50903238
+- Magnitude: minor
+- Applied: references/prep.md, The process
+
+### R-20261221-2 · 2026-12-21 · Interview answer frameworks that close on the look back
 - Summary: an MIT-licensed bank of 152 robotics and automation interview questions, 13 topic files, no links or sources. Its 12 behavioural answers are frameworks, not model answers: 9 name what the interviewer listens for, and the strongest close on what changed afterwards (a process change, a check added). Its README promises a follow-up per question, but 2 of 152 carry one, and its contributing format's difficulty tags appear on none. For careerwright: two of the eight STAR questions (`failure`, `tradeoff`) ask for that look back, and `score` gave an answer that skipped it full marks. `score --type failure|tradeoff` now notes a missing look back, reading only the last two sentences. Hints only: on a held-out set of 20 answers written after the rule was frozen it noted 10 of 10 answers without a look back and 2 of 8 answers with one (a look back phrased without a stock word), and changed no score. The topic questions themselves (PID, kinematics, PLC, ROS) are domain content no target owns.
 - Track: subject
 - Sources: https://github.com/ishandutta2007/Awesome-Automation-Robotics-Interview-QA
