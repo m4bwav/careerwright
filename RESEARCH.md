@@ -54,3 +54,10 @@ Testing (is the advice right):
 - Sources: https://github.com/ishandutta2007/Awesome-Automation-Robotics-Interview-QA
 - Magnitude: minor
 - Applied: `cr.py score` look-back note (harvestwright ledger ishandutta2007-awesome-automation-robotics-interview-qa)
+
+### R-20261223-3 · 2026-12-23 · A posting page that loads is no proof that the job is still open
+- Summary: Firecrawl's guide for its scraping API keeps two questions apart: how old the page is, and whether the thing on it is still active. A 200 with text answers neither. Tested on 2026-12-23 by asking five applicant systems, six companies in all, for a job id that does not exist, following redirects. Greenhouse (two companies) and Workable answered 200 with the company's careers page; the only sign was `?error=true` or `?not_found=true` in the final address, and none of the usual words ("no longer open", "not found") stood in the page. Lever, Ashby and SmartRecruiters answered 404. The public Greenhouse and Lever job APIs also answer 404 for a missing id. Jobs that really closed were not tested; they may show a page of their own.
+- Track: practice
+- Sources: https://github.com/firecrawl/firecrawl (skills/firecrawl-build-scrape/references/freshness-and-liveness.md)
+- Magnitude: minor
+- Applied: skills/careerwright/SKILL.md, Tailor a resume, step 1
