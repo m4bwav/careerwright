@@ -130,6 +130,41 @@ def test_score_weak_answer(tmp_path):
     assert d["score"] < 3 and any("short" in n for n in d["notes"])
 
 
+NO_LOOKBACK = ("Last year our data migration failed halfway. I was asked to bring the old system back. I found the bad "
+               "batch, I wrote a rollback script and I ran it on a copy first. We were back online in 4 hours.")
+
+
+def test_score_notes_missing_look_back_only_where_asked(tmp_path):
+    p = tmp_path / "a.txt"
+    p.write_text(NO_LOOKBACK, encoding="utf-8")
+    plain = json.loads(run("score", p, "--json").stdout)
+    failure = json.loads(run("score", p, "--type", "failure", "--json").stdout)
+    conflict = json.loads(run("score", p, "--type", "conflict", "--json").stdout)
+    assert failure["score"] == plain["score"] == conflict["score"]
+    assert failure["reflection"] is False
+    assert any("look back" in n for n in failure["notes"])
+    assert not any("look back" in n for n in plain["notes"] + conflict["notes"])
+    p.write_text(NO_LOOKBACK + " Since then every migration gets a dry run on a full copy.", encoding="utf-8")
+    d = json.loads(run("score", p, "--type", "tradeoff", "--json").stdout)
+    assert d["reflection"] is True and not any("look back" in n for n in d["notes"])
+    # A look-back word in the middle of the story is not a look back.
+    p.write_text("I learned from the logs that the batch was bad. " + NO_LOOKBACK, encoding="utf-8")
+    d = json.loads(run("score", p, "--type", "failure", "--json").stdout)
+    assert d["reflection"] is False
+    p.write_text("", encoding="utf-8")
+    r = run("score", p, "--type", "failure")
+    assert r.returncode == 0 and "look back" in r.stdout
+
+
+def test_look_back_accepts_curly_apostrophes_and_taught(tmp_path):
+    p = tmp_path / "a.txt"
+    for close in ("I\u2019d split the batch.", "We\u2019d split the batch.", "I'd split the batch.", "We'd split the batch.",
+                  "It taught me to split the batch.", "It taught us to split the batch."):
+        p.write_text(NO_LOOKBACK + " " + close, encoding="utf-8")
+        d = json.loads(run("score", p, "--type", "failure", "--json").stdout)
+        assert d["reflection"] is True and not any("look back" in n for n in d["notes"]), close
+
+
 NO_RESULT = "When we were short on testers, I needed to fix the flaky build. I wrote a retry script, I fixed the cache and I added a check."
 
 

@@ -399,6 +399,17 @@ BEHAVIOURAL = [
     ("tradeoff", "Tell me about a time you chose speed over quality, or the other way round. Would you choose the same again?"),
 ]
 
+# Question ids whose text also asks for a look back (what changed afterwards, would you choose the same
+# again). The STAR parts alone score an answer that skips that half as complete. Idea from the MIT-licensed
+# Awesome-Automation-Robotics-Interview-QA behavioural answer frameworks, which close on the process change
+# made afterwards (harvestwright: ishandutta2007-awesome-automation-robotics-interview-qa); written fresh.
+LOOKBACK_ASKED = {"failure", "tradeoff"}
+LOOKBACK_RE = re.compile(
+    r"\b(learn(ed|t)|taught (me|us)|lessons?|takeaway|took (from|away)|in hindsight|looking back|in retrospect|since then|from then on"
+    r"|ever since|these days|today|now|next time|differently|would|should|i['’]d|we['’]d|(choice|call|way|it) again|again,? i"
+    r"|afterwards?|after that)\b",
+    re.I)
+
 
 def cmd_interview(a):
     role = a.role or "the role"
@@ -432,8 +443,9 @@ def cmd_interview(a):
         print(json.dumps(data, indent=2))
 
 
-def score_star(text):
-    """Rough STAR rubric for an answer: which parts are present, specifics, length."""
+def score_star(text, qtype=None):
+    """Rough STAR rubric for an answer: which parts are present, specifics, length.
+    qtype: the question id; for one that asks for a look back, a missing one is noted (the score stays 0-4)."""
     low = text.lower()
     parts = {
         "situation": bool(re.search(r"\b(when|at [A-Z]?\w+|we were|the team|our|in 20\d\d|last year)\b", low)),
@@ -449,7 +461,11 @@ def score_star(text):
         notes.append(f"long ({words} words): cut to about 250")
     if len(re.findall(r"\bwe\b", low)) > 2 * max(1, len(re.findall(r"\bi\b", low))):
         notes.append("mostly 'we': say what you did")
-    return {"parts": parts, "words": words, "score": sum(parts.values()), "notes": notes}
+    # Look only at the close: a look back ends the story, and "I learned from the logs" mid-answer is not one.
+    reflection = bool(LOOKBACK_RE.search(" ".join(re.split(r"(?<=[.!?])\s+", text.strip())[-2:])))
+    if qtype in LOOKBACK_ASKED and not reflection:
+        notes.append("no look back: the question asks what you changed afterwards or would choose again; end on one line about it")
+    return {"parts": parts, "words": words, "score": sum(parts.values()), "reflection": reflection, "notes": notes}
 
 
 # ---------- practice log ----------
@@ -540,7 +556,7 @@ def cmd_weak(a):
 
 
 def cmd_score(a):
-    res = score_star(read_text(a.answer))
+    res = score_star(read_text(a.answer), a.type)
     if a.log:
         if a.type and a.type not in dict(BEHAVIOURAL) and not a.type.startswith("tech-"):
             print(f"warning: '{a.type}' is not a known question id (use an id from cr.py interview)", file=sys.stderr)
@@ -586,7 +602,7 @@ def main(argv=None):
     s = sub.add_parser("score", help="rough STAR rubric for a written answer")
     s.add_argument("answer"); s.add_argument("--json", action="store_true")
     s.add_argument("--log", action="store_true", help="append the score to CAREERWRIGHT_HOME/practice.jsonl")
-    s.add_argument("--type", help="question type for the log (e.g. conflict, tech-kafka)")
+    s.add_argument("--type", help="question id from cr.py interview (e.g. conflict, tech-kafka): logged, and failure or tradeoff also checks for a look back")
     s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
     w = sub.add_parser("weak", help="STAR parts and question types with the lowest mean score")
     w.add_argument("--last", type=int, help="only the last N logged answers")
