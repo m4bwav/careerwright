@@ -1,5 +1,7 @@
 # Changelog
 
+Related: [SKILL.md](skills/careerwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
+
 ## 0.2.0 (2026-12-03)
 - Mock interviews now remember weak spots. `cr.py score --log [--type T] [--app ID]` appends the STAR part scores to `CAREERWRIGHT_HOME/practice.jsonl`, `cr.py weak [--last N]` ranks STAR parts and question types by lowest mean score, and `cr.py interview --focus-weak` puts the weakest logged type first. Reason: practice left no trace, so each mock interview started blind. Idea from the Apache-2.0 awesome-llm-apps ADK career coach (store facts about the person, read them back before acting), written fresh with no LLM. Bad log rows are skipped, `--last` must be 1 or more, and unknown types get a stderr note. 15 tests.
 

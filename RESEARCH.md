@@ -1,5 +1,31 @@
 # Research
 
+Related: [CHANGELOG.md](CHANGELOG.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
+
+## Search plan
+
+Four tracks; every refresh runs at least one query on each, limited to the time since the last check (`<year>` is the current one).
+
+Subject (resumes, screening, interviews):
+
+- arXiv, newest first: `http://export.arxiv.org/api/query?search_query=abs:%22resume+screening%22+OR+abs:%22job+interview%22&sortBy=submittedDate&sortOrder=descending&max_results=25`
+- `applicant tracking system resume parsing test <year>`; `automated employment decision tool law <year>`
+- `https://hn.algolia.com/api/v1/search_by_date?query=interview&tags=ask_hn` for how hiring managers interview now
+
+Tooling (what already does this job):
+
+- GitHub releases of `rendercv/rendercv`, `reactive-resume/reactive-resume` and `srbhr/Resume-Matcher`; the schema at `https://jsonresume.org/schema`
+- `https://registry.modelcontextprotocol.io/v0/servers?search=resume` (and `search=job`); `path:SKILL.md resume` on GitHub code search
+
+Practice (what candidates and hiring managers report):
+
+- `hiring manager resume tailored AI generated what I look for <year>`
+
+Testing (is the advice right):
+
+- `resume language model screening bias audit <year>`
+- `cr.py lint` on one PDF and one DOCX made by each renderer named above
+
 ## 2026-11-25: first pass
 - Prior art: JSON Resume (MIT schema), RenderCV (MIT, local renderer), Reactive Resume (MIT web app), Resume-Matcher (Apache-2.0, keyword and similarity scoring). careerwright reads JSON Resume and keeps its own scoring stdlib-only; no code copied.
 - MCP servers exist (JobApply-MCP-Server, resume-mcp, jobContextMCP and others); none bundled. Check again before building one.
