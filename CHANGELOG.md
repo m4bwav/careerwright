@@ -2,6 +2,10 @@
 
 Related: [SKILL.md](skills/careerwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.3.0 (2026-12-23)
+- `cr.py score --type failure` and `--type tradeoff` note an answer that never looks back. Both questions ask for it ("what did you change afterwards", "would you choose the same again"), and an answer that skipped that half scored 4 of 4. The score itself does not change; `--json` gains `reflection`. Reason: [R-20261221-2](RESEARCH.md).
+- Interview prep asks whether AI tools are allowed, and says what to practise for either answer. Reason: [R-20261221-1](RESEARCH.md).
+
 ## 0.2.0 (2026-12-03)
 - Mock interviews now remember weak spots. `cr.py score --log [--type T] [--app ID]` appends the STAR part scores to `CAREERWRIGHT_HOME/practice.jsonl`, `cr.py weak [--last N]` ranks STAR parts and question types by lowest mean score, and `cr.py interview --focus-weak` puts the weakest logged type first. Reason: practice left no trace, so each mock interview started blind. Idea from the Apache-2.0 awesome-llm-apps ADK career coach (store facts about the person, read them back before acting), written fresh with no LLM. Bad log rows are skipped, `--last` must be 1 or more, and unknown types get a stderr note. 15 tests.
 
