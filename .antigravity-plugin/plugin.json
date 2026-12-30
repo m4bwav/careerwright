@@ -1,0 +1,10 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "careerwright",
+  "description": "The job hunt after the lead: tailor a resume and cover letter to a posting (keyword gaps, ATS lint), JSON Resume to plain text, an application tracker with follow-up dates, company prep notes and STAR mock interviews on askwright pages. Personal data stays in CAREERWRIGHT_HOME.",
+  "author": {
+    "name": "Mark Rogers"
+  },
+  "repository": "https://github.com/m4bwav/careerwright",
+  "license": "MIT"
+}
