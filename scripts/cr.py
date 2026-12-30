@@ -280,9 +280,13 @@ def load(path):
     if not path.exists():
         return {"applications": []}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as e:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as e:  # not JSON, or not UTF-8
         die(f"{path}: bad JSON: {e}")
+    apps = data.get("applications") if isinstance(data, dict) else None
+    if not isinstance(apps, list) or not all(isinstance(x, dict) for x in apps):
+        die(f"{path}: not a tracker file")
+    return data
 
 
 def save(path, data):
@@ -481,8 +485,12 @@ def load_practice(last=None):
     p = practice_path()
     if not p.exists():
         return []
-    rows = []
-    for line in p.read_text(encoding="utf-8").splitlines():
+    rows, unread = [], 0
+    try:
+        lines = p.read_text(encoding="utf-8-sig").split("\n")
+    except UnicodeDecodeError as e:
+        die(f"{p}: not UTF-8: {e}")
+    for line in lines:
         if line.strip():
             try:
                 r = json.loads(line)
@@ -494,9 +502,14 @@ def load_practice(last=None):
                     continue  # also rejects NaN and infinities
                 if not isinstance(r.get("question_type"), (str, type(None))):
                     continue
+            except json.JSONDecodeError:
+                unread += 1
+                continue
             except (ValueError, TypeError, AttributeError, ArithmeticError):
                 continue
             rows.append(r)
+    if unread:
+        print(f"warning: {unread} line(s) of {p} cannot be read and were left out", file=sys.stderr)
     return rows[-last:] if last else rows
 
 
@@ -564,8 +577,13 @@ def cmd_score(a):
                "star_part_scores": {k: int(v) for k, v in res["parts"].items()}, "total": res["score"]}
         p = practice_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        with p.open("a", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps(row) + "\n")
+        load_practice()  # says so, or stops, when the log is damaged
+        with p.open("ab+") as f:
+            if f.tell():
+                f.seek(-1, 2)
+                if f.read(1) != b"\n":  # an editor or a cut left the last line without an end
+                    f.write(b"\n")
+            f.write((json.dumps(row) + "\n").encode("utf-8"))
     if a.json:
         print(json.dumps(res, indent=2))
     else:

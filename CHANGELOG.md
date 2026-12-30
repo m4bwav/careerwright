@@ -2,6 +2,9 @@
 
 Related: [SKILL.md](skills/careerwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.3.1 (2026-12-30)
+- `score --log` puts in the missing end of the last line in `practice.jsonl`. Without it two answers became one line that `weak` left out in silence; now `weak` says how many lines it cannot read. A log or tracker that is not UTF-8 is named and left as it is, and a byte order mark is read. Found with testwright's `badfile`.
+
 ## 0.3.0 (2026-12-23)
 - `cr.py score --type failure` and `--type tradeoff` note an answer that never looks back. Both questions ask for it ("what did you change afterwards", "would you choose the same again"), and an answer that skipped that half scored 4 of 4. The score itself does not change; `--json` gains `reflection`. Reason: [R-20261221-2](RESEARCH.md).
 - Interview prep asks whether AI tools are allowed, and says what to practise for either answer. Reason: [R-20261221-1](RESEARCH.md).

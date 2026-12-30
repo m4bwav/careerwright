@@ -223,3 +223,49 @@ def test_weak_skips_bad_rows_and_validates(tmp_path):
     assert r.returncode == 0 and "no logged question type" in r.stderr
     r = run("score", FX / "answer.txt", "--log", "--type", "nope", env=env)
     assert r.returncode == 0 and "not a known question id" in r.stderr
+
+
+def test_a_log_that_was_cut_or_edited(tmp_path):
+    env, log = _env(tmp_path / "home"), tmp_path / "home" / "practice.jsonl"
+    score = ("score", FX / "answer.txt", "--log", "--type", "conflict")
+    run(*score, env=env); run(*score, env=env)
+    good = log.read_bytes()
+    for raw, unread, answers in ((good.rstrip(), 0, 3), (b"\xef\xbb\xbf" + good, 0, 3), (good[:-20], 1, 2)):
+        log.write_bytes(raw)
+        r = run(*score, env=env)
+        assert r.returncode == 0, r.stderr
+        assert log.read_bytes().startswith(raw)
+        r = run("weak", "--json", env=env)
+        assert json.loads(r.stdout)["answers"] == answers
+        assert ("1 line(s)" in r.stderr) == bool(unread)
+    raw = good.decode().encode("utf-16")
+    log.write_bytes(raw)
+    for call in (score, ("weak",)):
+        r = run(*call, env=env)
+        assert r.returncode == 2 and "not UTF-8" in r.stderr and "Traceback" not in r.stderr
+    assert log.read_bytes() == raw
+
+
+def test_a_damaged_tracker_is_named_and_kept(tmp_path):
+    f = tmp_path / "t.json"
+    add = ("track", "add", "--company", "Acme", "--title", "Dev", "--file", f)
+    assert run(*add).returncode == 0
+    good = f.read_bytes()
+    for raw in (good[:-9], b"[]", good.decode().encode("utf-16")):
+        f.write_bytes(raw)
+        r = run(*add)
+        assert r.returncode == 2 and "t.json" in r.stderr and "Traceback" not in r.stderr
+        assert f.read_bytes() == raw
+    f.write_bytes(b"\xef\xbb\xbf" + good)
+    assert run(*add).returncode == 0
+
+
+def test_a_file_that_is_no_tracker(tmp_path):
+    env, f = _env(tmp_path / "home"), tmp_path / "home" / "applications.json"
+    f.parent.mkdir(exist_ok=True)
+    for raw in ("[]", "null", "{}", '{"applications": 5}', '{"applications": [5]}'):
+        f.write_text(raw, encoding="utf-8")
+        for call in (("track", "list"), ("track", "add", "--company", "A", "--title", "B")):
+            r = run(*call, env=env)
+            assert r.returncode == 2 and "not a tracker file" in r.stderr, (raw, r.stderr)
+        assert f.read_text(encoding="utf-8") == raw
