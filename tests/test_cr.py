@@ -258,3 +258,14 @@ def test_a_damaged_tracker_is_named_and_kept(tmp_path):
         assert f.read_bytes() == raw
     f.write_bytes(b"\xef\xbb\xbf" + good)
     assert run(*add).returncode == 0
+
+
+def test_a_file_that_is_no_tracker(tmp_path):
+    env, f = _env(tmp_path / "home"), tmp_path / "home" / "applications.json"
+    f.parent.mkdir(exist_ok=True)
+    for raw in ("[]", "null", "{}", '{"applications": 5}', '{"applications": [5]}'):
+        f.write_text(raw, encoding="utf-8")
+        for call in (("track", "list"), ("track", "add", "--company", "A", "--title", "B")):
+            r = run(*call, env=env)
+            assert r.returncode == 2 and "not a tracker file" in r.stderr, (raw, r.stderr)
+        assert f.read_text(encoding="utf-8") == raw

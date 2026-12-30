@@ -283,7 +283,8 @@ def load(path):
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except ValueError as e:  # not JSON, or not UTF-8
         die(f"{path}: bad JSON: {e}")
-    if not isinstance(data, dict):
+    apps = data.get("applications") if isinstance(data, dict) else None
+    if not isinstance(apps, list) or not all(isinstance(x, dict) for x in apps):
         die(f"{path}: not a tracker file")
     return data
 
