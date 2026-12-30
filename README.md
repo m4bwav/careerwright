@@ -25,6 +25,8 @@ New to this? Start with [Getting started](https://github.com/m4bwav/careerwright
 /plugin install careerwright
 ```
 
+Google Antigravity: `agy plugin install https://github.com/m4bwav/careerwright`.
+
 Or run the script directly: `python scripts/cr.py --help`.
 
 ## Develop
