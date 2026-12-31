@@ -11,6 +11,7 @@ Commands:
   interview                   STAR mock-interview questions as an askwright file
   score ANSWER [--log]        STAR rubric for an answer; --log keeps it in practice.jsonl
   weak [--last N]             STAR parts and question types with the lowest mean score
+  offer OFFERS.json           job offers on one scale: cash and stock apart, what is not stated, deadlines
 
 Data lives in CAREERWRIGHT_HOME (default ~/.careerwright). Exit 2 is a usage or
 validation error.
@@ -337,6 +338,11 @@ def cmd_track(a):
         if not a.id or not a.stage:
             die("move needs an id and --stage")
         x = find(apps, a.id)
+        if a.follow_up:
+            try:
+                a.follow_up = dt.date.fromisoformat(a.follow_up).isoformat()
+            except ValueError:
+                die(f"--follow-up is no date: {a.follow_up} (write 2027-06-30)")
         x["stage"], x["updated"] = a.stage, day.isoformat()
         x["follow_up"] = a.follow_up or follow_up(a.stage, day)
         x["history"].append({"date": day.isoformat(), "stage": a.stage, "note": a.note or ""})
@@ -354,17 +360,22 @@ def cmd_track(a):
     elif a.action == "due":
         horizon = day + dt.timedelta(days=a.days)
         rows = [x for x in apps if x["stage"] not in CLOSED and x.get("follow_up") and dt.date.fromisoformat(x["follow_up"]) <= horizon]
+        # a closed one is listed only for a date the person gave it: when to try again, a start date
+        again = [x for x in apps if x["stage"] in CLOSED and x.get("follow_up") and dt.date.fromisoformat(x["follow_up"]) <= horizon]
         stale = [x for x in apps if x["stage"] == "wishlist" and (day - dt.date.fromisoformat(x["updated"])).days >= a.stale]
         if a.json:
-            print(json.dumps({"due": rows, "stale_wishlist": stale}, indent=2))
+            print(json.dumps({"due": rows, "closed_with_date": again, "stale_wishlist": stale}, indent=2))
             return
         for x in sorted(rows, key=lambda x: x["follow_up"]):
             late = (day - dt.date.fromisoformat(x["follow_up"])).days
             when = f"{late} day(s) late" if late > 0 else ("today" if late == 0 else x["follow_up"])
             print(f"follow up #{x['id']} {x['company']}: {x['title']} ({x['stage']}), {when}")
+        for x in sorted(again, key=lambda x: x["follow_up"]):
+            what = {"rejected": "try again", "withdrawn": "try again"}.get(x["stage"], "date set")
+            print(f"{what} #{x['id']} {x['company']}: {x['title']} ({x['stage']}), {x['follow_up']}")
         for x in stale:
             print(f"stale wishlist #{x['id']} {x['company']}: {x['title']}, untouched {(day - dt.date.fromisoformat(x['updated'])).days} days: apply or archive")
-        if not rows and not stale:
+        if not rows and not stale and not again:
             print("nothing due")
     elif a.action == "import-leads":
         if not a.id:
@@ -447,15 +458,33 @@ def cmd_interview(a):
         print(json.dumps(data, indent=2))
 
 
+# "I" with one of these tells how things stood; any other "I" + verb is taken for something the person did.
+NO_ACTION = set("""was were am be been being had have having need needed want wanted know knew think thought feel felt like
+liked love loved joined believe believed remember remembered realized realised noticed saw heard got understand understood could
+would should can did didn do don never always still often usually hope hoped expected faced may might will""".split())
+
+
+def own_actions(text):
+    """Where the person says what they did: the word count before each "I built", "I called"."""
+    return [len(text[: m.start()].split()) for m in re.finditer(r"\bI (?:(?:\w+ly|then|also|first) )?([a-z]+)(?: (at|for|as|in)\b)?", text)
+            if m[1] not in NO_ACTION and not (m[1] == "worked" and m[2])]
+
+
+def before_action(text):
+    """Share of the words that stand before the first thing the person says they did (1.0: there is none)."""
+    return (own_actions(text) or [len(text.split())])[0] / max(1, len(text.split()))
+
+
 def score_star(text, qtype=None):
     """Rough STAR rubric for an answer: which parts are present, specifics, length.
     qtype: the question id; for one that asks for a look back, a missing one is noted (the score stays 0-4)."""
     low = text.lower()
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
     parts = {
         "situation": bool(re.search(r"\b(when|at [A-Z]?\w+|we were|the team|our|in 20\d\d|last year)\b", low)),
         "task": bool(re.search(r"\b(needed to|had to|goal|my job|responsible|asked to|task)\b", low)),
-        "action": len(re.findall(r"\bI (built|wrote|led|set up|changed|moved|proposed|talked|asked|fixed|added|cut|ran|designed|found|made|decided)\b", text, flags=re.I)) >= 2,
-        "result": bool(re.search(r"\b(result|so that|which|cut|saved|reduced|increased|shipped|launched|down to|up to)\b", low)) and bool(re.search(r"\d", text)),
+        "action": len(own_actions(text)) >= 2,
+        "result": bool(re.search(r"\d", " ".join(sentences[-3:]))),  # a number near the end; one in the situation is no result
     }
     words = len(text.split())
     notes = [f"missing {k}" for k, v in parts.items() if not v]
@@ -465,8 +494,10 @@ def score_star(text, qtype=None):
         notes.append(f"long ({words} words): cut to about 250")
     if len(re.findall(r"\bwe\b", low)) > 2 * max(1, len(re.findall(r"\bi\b", low))):
         notes.append("mostly 'we': say what you did")
+    if words >= 60 and before_action(text) > 0.5:
+        notes.append("late start: more than half goes by before you do something; cut the situation to a line or two and spend the words on your steps")
     # Look only at the close: a look back ends the story, and "I learned from the logs" mid-answer is not one.
-    reflection = bool(LOOKBACK_RE.search(" ".join(re.split(r"(?<=[.!?])\s+", text.strip())[-2:])))
+    reflection = bool(LOOKBACK_RE.search(" ".join(sentences[-2:])))
     if qtype in LOOKBACK_ASKED and not reflection:
         notes.append("no look back: the question asks what you changed afterwards or would choose again; end on one line about it")
     return {"parts": parts, "words": words, "score": sum(parts.values()), "reflection": reflection, "notes": notes}
@@ -592,6 +623,163 @@ def cmd_score(a):
             print(f"  - {n}")
 
 
+# ---------- offers ----------
+# From Gayle Laakmann McDowell, Cracking the Coding Interview, 6th ed. (ch. VIII): compare the whole package, not the salary.
+# She spreads signing bonus and stock over three years; here the grant follows its vesting and stock is never added in silence.
+
+OFFER_KEYS = {"company", "title", "salary", "bonus", "signing", "relocation_cash", "match", "health", "stock", "decide_by", "written", "repay", "currency"}
+STOCK_KEYS = {"value", "vest", "kind"}
+OFFER_EXAMPLE = {"offers": [
+    {"company": "Example Co", "salary": 150000, "bonus": "10%", "signing": 20000, "repay": "all of it within 12 months", "match": 6000, "health": 2400,
+     "stock": {"kind": "shares", "value": 120000, "vest": [25, 25, 25, 25]}, "written": True, "decide_by": "2027-03-12"},
+    {"company": "Sample Ltd", "salary": 165000, "bonus": 0, "stock": {"kind": "options", "value": 200000}}]}
+
+
+def _money(x, what):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x < 1e15:
+        die(f"{what}: a number of 0 or more, not {json.dumps(x)}")
+    return float(x)
+
+
+def read_offer(o, i, years):
+    if not isinstance(o, dict) or not isinstance(o.get("company"), str) or not o["company"].strip():
+        die(f"offer {i}: needs a company name")
+    who = o["company"].strip()
+    bad = sorted(set(o) - OFFER_KEYS)
+    if bad:
+        die(f"{who}: unknown {', '.join(bad)}; known are {', '.join(sorted(OFFER_KEYS))}")
+    if "salary" not in o:
+        die(f"{who}: needs a yearly salary")
+    salary = _money(o["salary"], f"{who}, salary")
+    ask, bonus, pct = [], 0.0, 0.0
+    if o.get("bonus") is None:
+        ask.append("the yearly bonus: the target, and what was paid in the last years")
+    elif isinstance(o["bonus"], str):
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*%\s*", o["bonus"])
+        if not m:
+            die(f"{who}, bonus: a yearly amount or a share of the salary such as \"10%\", not {json.dumps(o['bonus'])}")
+        pct = float(m[1]) / 100
+        bonus = salary * pct
+    else:
+        bonus = _money(o["bonus"], f"{who}, bonus")
+    signing = o.get("signing") or 0
+    signing = [_money(x, f"{who}, signing") for x in signing] if isinstance(signing, list) else [_money(signing, f"{who}, signing")]
+    if len(signing) > years:
+        die(f"{who}, signing: {len(signing)} yearly parts, but the comparison is over {years}")
+    if sum(signing) and not o.get("repay"):
+        ask.append("whether the signing bonus is paid back when you leave, and until when")
+    once = _money(o.get("relocation_cash") or 0, f"{who}, relocation_cash")
+    yearly = salary + _money(o.get("match") or 0, f"{who}, match") - _money(o.get("health") or 0, f"{who}, health")
+    if o.get("match") is None:
+        ask.append("what they pay into the retirement plan")
+    if o.get("health") is None:
+        ask.append("what health insurance takes out of your pay")
+    stock, vest, value, kind = o.get("stock"), [], 0.0, ""
+    if stock:
+        if not isinstance(stock, dict) or set(stock) - STOCK_KEYS or "value" not in stock:
+            die(f"{who}, stock: an object with value (the whole grant), vest (percent for each year) and kind (shares or options)")
+        value, kind = _money(stock["value"], f"{who}, stock value"), str(stock.get("kind") or "")
+        if stock.get("vest") is None:
+            ask.append("the vesting schedule: how much of the grant in each year, and any cliff. Taken here as 25% a year")
+            vest = [25.0] * 4
+        else:
+            if not isinstance(stock["vest"], list) or not stock["vest"]:
+                die(f"{who}, vest: percent for each year, such as [25, 25, 25, 25]")
+            vest = [_money(x, f"{who}, vest") for x in stock["vest"]]
+            if abs(sum(vest) - 100) > 0.5:
+                die(f"{who}, vest: the years add up to {sum(vest):g}%, not 100%")
+        if kind not in ("shares", "options"):
+            ask.append("whether the stock is shares or options")
+        if kind == "options":
+            ask.append("the strike price, the last valuation, the number of shares in all, and how long you may exercise after leaving")
+        if len(vest) < years:
+            ask.append(f"new grants after year {len(vest)}, when this one is used up")
+    if o.get("written") not in (None, True, False):
+        die(f"{who}, written: true or false, not {json.dumps(o['written'])}")
+    if not o.get("written"):
+        ask.append("the offer in writing")
+    due = None
+    if o.get("decide_by"):
+        try:
+            due = dt.date.fromisoformat(str(o["decide_by"]))
+        except ValueError:
+            die(f"{who}, decide_by is no date: {o['decide_by']} (write 2027-03-12)")
+    else:
+        ask.append("the date you have to decide by")
+    rows = [{"year": y + 1, "cash": yearly + (signing[y] if y < len(signing) else 0) + (once if y == 0 else 0), "bonus": bonus,
+             "stock": value * vest[y] / 100 if y < len(vest) else 0.0} for y in range(years)]
+    mean = {k: sum(r[k] for r in rows) / years for k in ("cash", "bonus", "stock")}
+    return {"company": who, "salary": salary, "bonus_share": pct, "years": rows, "mean": mean, "all": sum(mean.values()), "kind": kind,
+            "decide_by": due.isoformat() if due else None, "repay": o.get("repay"), "ask": ask, "currency": o.get("currency")}
+
+
+def cmd_offer(a):
+    if a.example:
+        print(json.dumps(OFFER_EXAMPLE, indent=2))
+        return
+    if not a.offers:
+        die("name the offers file (--example prints one)")
+    if not 1 <= a.years <= 10:
+        die("--years takes 1 to 10")
+    try:
+        data = json.loads(Path(a.offers).read_text(encoding="utf-8-sig"))
+    except OSError as e:
+        die(f"cannot read {a.offers}: {e.strerror}")
+    except ValueError as e:
+        die(f"{a.offers}: bad JSON: {e}")
+    rows = data.get("offers") if isinstance(data, dict) else data
+    if not isinstance(rows, list) or not rows:
+        die(f"{a.offers}: needs a list \"offers\" (--example prints one)")
+    got = [read_offer(o, i + 1, a.years) for i, o in enumerate(rows)]
+    if len({g["currency"] for g in got}) > 1:
+        die("the offers are in different currencies: convert them first")
+    names = Counter(g["company"] for g in got)
+    for i, g in enumerate(got):
+        if names[g["company"]] > 1:
+            g["company"] += f" ({i + 1})"
+    sure = sorted(got, key=lambda g: -g["mean"]["cash"])
+    total = sorted(got, key=lambda g: -g["all"])
+    notes = []
+    top, cash = total[0], max(got, key=lambda g: g["mean"]["cash"] + g["mean"]["bonus"])
+    if top["mean"]["stock"] > cash["mean"]["stock"] and top is not cash:
+        # the share of the stated stock value at which the two are level, both grants marked down alike
+        gap = cash["mean"]["cash"] + cash["mean"]["bonus"] - top["mean"]["cash"] - top["mean"]["bonus"]
+        level = gap / (top["mean"]["stock"] - cash["mean"]["stock"])
+        notes.append(f"{top['company']} is ahead of {cash['company']} only through its stock, and only while stock is worth more than {level:.0%} of what they say it is")
+    high = max(got, key=lambda g: g["salary"])
+    if high is not top and high["salary"] > top["salary"]:
+        notes.append(f"{high['company']} has the highest salary, and {top['company']} the larger package")
+    for g in got:
+        first, last = g["years"][0], g["years"][-1]
+        drop = first["cash"] - last["cash"]
+        if drop > 0.05 * first["cash"]:
+            notes.append(f"{g['company']}: the cash falls by {drop:,.0f} after the one-time payments")
+        if g is not top:
+            need = (top["all"] - g["all"]) / (1 + g["bonus_share"])
+            if need >= 1:
+                notes.append(f"{g['company']} would need {need:,.0f} more salary a year to equal {top['company']}, stock at its stated value")
+    if a.json:
+        print(json.dumps({"years": a.years, "offers": got, "by_cash": [g["company"] for g in sure], "by_all": [g["company"] for g in total], "notes": notes}, indent=2))
+        return
+    w = max(8, *(len(g["company"]) for g in got))
+    print(f"a year, mean over {a.years} year(s), before tax")
+    print(f"{'':<{w}} {'salary':>10} {'cash':>10} {'bonus':>10} {'stock':>10} {'all':>10}  decide by")
+    for g in total:
+        m = g["mean"]
+        print(f"{g['company']:<{w}} {g['salary']:>10,.0f} {m['cash']:>10,.0f} {m['bonus']:>10,.0f} {m['stock']:>10,.0f} {g['all']:>10,.0f}  {g['decide_by'] or 'not stated'}")
+    print("cash: salary, one-time payments and retirement match, less health premiums. bonus: the target, not promised. stock: their value, not sure.")
+    for n in notes:
+        print(f"- {n}")
+    dated = sorted((g["decide_by"], g["company"]) for g in got if g["decide_by"])
+    if dated and len(got) > 1:
+        print(f"- first deadline: {dated[0][1]}, {dated[0][0]}")
+    for g in total:
+        if g["ask"]:
+            print(f"ask {g['company']}:")
+            for q in g["ask"]:
+                print(f"  - {q}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cr.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -622,6 +810,9 @@ def main(argv=None):
     s.add_argument("--log", action="store_true", help="append the score to CAREERWRIGHT_HOME/practice.jsonl")
     s.add_argument("--type", help="question id from cr.py interview (e.g. conflict, tech-kafka): logged, and failure or tradeoff also checks for a look back")
     s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
+    o = sub.add_parser("offer", help="compare job offers over some years, cash and stock apart")
+    o.add_argument("offers", nargs="?", help="JSON file with a list \"offers\""); o.add_argument("--years", type=int, default=4)
+    o.add_argument("--example", action="store_true", help="print an offers file"); o.add_argument("--json", action="store_true"); o.set_defaults(fn=cmd_offer)
     w = sub.add_parser("weak", help="STAR parts and question types with the lowest mean score")
     w.add_argument("--last", type=int, help="only the last N logged answers")
     w.add_argument("--json", action="store_true"); w.set_defaults(fn=cmd_weak)

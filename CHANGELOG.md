@@ -2,6 +2,11 @@
 
 Related: [SKILL.md](skills/careerwright/SKILL.md), [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.4.0 (2026-12-31)
+- New `cr.py offer OFFERS.json`: job offers side by side as a yearly mean, with cash, bonus and stock in columns of their own and the grant paid out by its vesting schedule. It says when an offer leads only through its stock and at what value of the stock the two are level, how much salary the other one would need, and what each offer leaves open (vesting, repayment of the signing bonus, strike price, deadline, writing). references/offer.md: before you compare, what to ask for, the risk, declining. Reason: `offer` was a stage with a follow-up date and no help at all. [R-20261231-1](RESEARCH.md).
+- `track due` lists a closed entry that has a date of its own. `track move 1 --stage rejected --follow-up 2027-06-30` promised a reminder that never came. A date that is none is refused; it had made every later `due` stop with an error.
+- `score` notes a late start: more than half of the answer goes by before the person does something. It counts any "I" + verb of doing as an action (before, 17 fixed verbs), and a number in the last three sentences as a result (before, a digit anywhere beside words such as "which"). Eight balanced answers got the action point 3 times before and 8 times now. Older lines in `practice.jsonl` keep their scores, so `weak` mixes both for a while.
+
 ## 0.3.1 (2026-12-30)
 - `score --log` puts in the missing end of the last line in `practice.jsonl`. Without it two answers became one line that `weak` left out in silence; now `weak` says how many lines it cannot read. A log or tracker that is not UTF-8 is named and left as it is, and a byte order mark is read. Found with testwright's `badfile`.
 

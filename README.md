@@ -13,6 +13,7 @@ It never sends anything. Applications, emails and sign-ins stay with you.
 - **Render**: `cr.py render resume.json --out resume.md` turns a [JSON Resume](https://jsonresume.org) into plain one-column markdown.
 - **Tracker**: `cr.py track add|move|list|due` keeps applications in a JSON file with stages, history and follow-up dates; `track import-leads leads.md` pulls a markdown lead list into the wishlist.
 - **Mock interviews**: `cr.py interview --role "Backend Engineer" --posting posting.txt --out q.json` writes STAR questions for an askwright page; `cr.py score answer.txt` gives a rough STAR check of a written answer.
+- **Offers**: `cr.py offer offers.json` puts job offers on one scale, cash and stock apart, and lists what each one does not say.
 
 Your data lives in `CAREERWRIGHT_HOME` (default `~/.careerwright`), outside the plugin. Needs only [Python 3.9+](https://github.com/m4bwav/careerwright/wiki/Install-Python).
 

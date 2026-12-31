@@ -156,6 +156,109 @@ def test_score_notes_missing_look_back_only_where_asked(tmp_path):
     assert r.returncode == 0 and "look back" in r.stdout
 
 
+def test_score_notes_a_late_start(tmp_path):
+    p = tmp_path / "a.txt"
+    before = ("In 2024 our store had an old booking system that three teams used every day. It ran on two servers in the back room, "
+              "and nobody knew who owned it. The vendor was gone, the manual was lost, and each spring the sales week made it slower. "
+              "I was the newest engineer and I worked in the web team. It was my job to get a report out by Friday and the system was down again. ")
+    p.write_text(before + "I fixed it and I changed the job. The result was 3 hours less downtime.", encoding="utf-8")
+    d = json.loads(run("score", p, "--json").stdout)
+    assert d["score"] == 4 and any(n.startswith("late start") for n in d["notes"])
+    p.write_text("Our booking system was down on 3 Fridays. I read the logs. " + before.replace("I was", "I stayed"), encoding="utf-8")
+    assert "late start" not in run("score", p).stdout
+    p.write_text("It was a hard year. " * 20, encoding="utf-8")
+    assert "late start" in run("score", p).stdout
+    p.write_text("It was a hard year.", encoding="utf-8")
+    assert "late start" not in run("score", p).stdout
+
+
+def test_score_knows_actions_and_results_in_other_words(tmp_path):
+    p = tmp_path / "a.txt"
+    p.write_text("Our import failed twice a week. I read the logs and I called the supplier. We agreed on one format. It has failed once in 9 months.", encoding="utf-8")
+    parts = json.loads(run("score", p, "--json").stdout)["parts"]
+    assert parts["action"] and parts["result"]
+    p.write_text("In 2023 we had 4 teams, which was a lot. I was new and I worked at the bank. I felt lost. It went on. Nobody helped. That was that.", encoding="utf-8")
+    parts = json.loads(run("score", p, "--json").stdout)["parts"]
+    assert not parts["action"] and not parts["result"]
+
+
+def test_a_closed_entry_with_a_date_is_due(tmp_path):
+    f = tmp_path / "t.json"
+    run("track", "add", "--file", f, "--company", "Example Co", "--title", "Dev", "--stage", "applied", "--today", "2026-12-30")
+    r = run("track", "move", "1", "--file", f, "--stage", "rejected", "--follow-up", "2027-02-30", "--today", "2026-12-30")
+    assert r.returncode == 2 and "no date" in r.stderr
+    run("track", "move", "1", "--file", f, "--stage", "rejected", "--follow-up", "2027-06-30", "--today", "2026-12-30")
+    assert "nothing due" in run("track", "due", "--file", f, "--today", "2027-06-29").stdout
+    assert "try again #1 Example Co: Dev (rejected), 2027-06-30" in run("track", "due", "--file", f, "--today", "2027-06-30").stdout
+    assert "try again #1" in run("track", "due", "--file", f, "--days", "400", "--today", "2026-12-30").stdout
+    run("track", "move", "1", "--file", f, "--stage", "rejected", "--today", "2027-07-01")
+    assert "nothing due" in run("track", "due", "--file", f, "--days", "400", "--today", "2027-07-01").stdout
+
+
+def offers(tmp_path, *rows, args=()):
+    p = tmp_path / "offers.json"
+    p.write_text(json.dumps({"offers": list(rows)}), encoding="utf-8")
+    return run("offer", p, *args)
+
+
+BACK = {"company": "Back", "salary": 160000, "bonus": 0, "signing": [60000, 45000], "repay": "pro rata", "match": 3200, "health": 1800,
+        "stock": {"kind": "shares", "value": 220000, "vest": [5, 15, 40, 40]}, "written": True, "decide_by": "2027-02-10"}
+FRONT = {"company": "Front", "salary": 172000, "bonus": "15%", "match": 8600, "health": 1200,
+         "stock": {"kind": "shares", "value": 180000, "vest": [38, 32, 20, 10]}, "written": True, "decide_by": "2027-02-20"}
+
+
+def test_offers_on_one_scale(tmp_path):
+    d = json.loads(offers(tmp_path, BACK, FRONT, args=("--json",)).stdout)
+    back, front = d["offers"]
+    assert back["mean"] == {"cash": 161400 + 105000 / 4, "bonus": 0, "stock": 55000}
+    assert front["mean"] == {"cash": 179400, "bonus": 25800, "stock": 45000}
+    assert [y["stock"] for y in back["years"]] == [11000, 33000, 88000, 88000] and back["years"][1]["cash"] == 206400
+    assert d["by_all"] == ["Front", "Back"] and d["by_cash"] == ["Back", "Front"] and back["ask"] == front["ask"] == []
+    # 7,550 a year is what Back lacks; it pays no bonus on salary. The other way round 15% of a raise comes on top.
+    assert any("Back would need 7,550 more salary" in n for n in d["notes"])
+    d = json.loads(offers(tmp_path, {**BACK, "salary": 190000}, FRONT, args=("--json",)).stdout)
+    assert any("Front would need 19,522 more salary" in n for n in d["notes"])
+    d = json.loads(offers(tmp_path, BACK, FRONT, args=("--json", "--years", "2")).stdout)
+    assert d["offers"][0]["mean"]["stock"] == 22000
+
+
+def test_an_offer_that_leads_by_its_stock_alone(tmp_path):
+    startup = {"company": "Startup", "salary": 185000, "bonus": 0, "stock": {"kind": "options", "value": 400000, "vest": [25] * 4}}
+    out = offers(tmp_path, startup, FRONT).stdout
+    # 205,200 against 185,000 without stock; 100,000 against 45,000 of stock a year: level at 20,200 / 55,000
+    assert "Startup is ahead of Front only through its stock, and only while stock is worth more than 37%" in out
+    assert "strike price" in out and "the offer in writing" in out and "the date you have to decide by" in out
+    assert "first deadline: Front, 2027-02-20" in out
+    assert "only through" not in offers(tmp_path, FRONT, {**startup, "stock": None}).stdout
+
+
+def test_what_an_offer_leaves_out_is_asked(tmp_path):
+    out = offers(tmp_path, {"company": "Thin", "salary": 100000, "signing": 5000, "stock": {"value": 40000}}).stdout
+    for word in ("yearly bonus", "paid back when you leave", "retirement plan", "health insurance", "vesting schedule", "shares or options", "in writing", "decide by"):
+        assert word in out, word
+    assert "new grants after year 4" in offers(tmp_path, BACK, args=("--years", "5")).stdout
+
+
+def test_offers_that_cannot_be_read(tmp_path):
+    for bad, word in (({"company": "X"}, "yearly salary"), ({"salary": 1}, "company name"), ({**BACK, "salary": "160k"}, "a number of 0 or more"),
+                      ({**BACK, "salary": -1}, "a number of 0 or more"), ({**BACK, "salary": 10 ** 400}, "a number of 0 or more"), ({**BACK, "salary": float("nan")}, "a number of 0 or more"),
+                      ({**BACK, "bonus": "ten percent"}, "share of the salary"), ({**BACK, "wage": 3}, "unknown wage"), ({**BACK, "stock": {"value": 1, "vest": [50, 25]}}, "add up to 75%"),
+                      ({**BACK, "stock": {"value": 1, "vest": []}}, "percent for each year"), ({**BACK, "stock": 5}, "an object with value"), ({**BACK, "decide_by": "Friday"}, "is no date"),
+                      ({**BACK, "written": "no"}, "true or false"), ("Back", "company name")):
+        r = offers(tmp_path, bad)
+        assert r.returncode == 2 and word in r.stderr and "Traceback" not in r.stderr, (bad, r.stderr)
+    assert "different currencies" in offers(tmp_path, {**BACK, "currency": "EUR"}, FRONT).stderr
+    assert "--years" in offers(tmp_path, BACK, args=("--years", "0")).stderr
+    assert "over 1" in offers(tmp_path, BACK, args=("--years", "1")).stderr
+    p = tmp_path / "x.json"
+    for raw in ("", "[]", "{}", "3"):
+        p.write_text(raw, encoding="utf-8")
+        assert run("offer", p).returncode == 2
+    assert run("offer").returncode == 2 and run("offer", tmp_path / "none.json").returncode == 2
+    p.write_text(run("offer", "--example").stdout, encoding="utf-8")
+    assert run("offer", p).returncode == 0
+
+
 def test_look_back_accepts_curly_apostrophes_and_taught(tmp_path):
     p = tmp_path / "a.txt"
     for close in ("I\u2019d split the batch.", "We\u2019d split the batch.", "I'd split the batch.", "We'd split the batch.",
