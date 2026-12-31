@@ -1,6 +1,6 @@
 ---
 name: careerwright
-description: "Use for the job hunt after a lead is found: tailor a resume and cover letter to one posting (keyword gaps, ATS lint), render a JSON Resume to plain one-column text, track applications through stages with follow-up dates, write company prep notes, and run STAR mock interviews on askwright pages; cr.py runs each step. Use on 'tailor my resume for this job', 'write a cover letter for', 'is my resume ATS-safe', 'track this application', 'what follow-ups are due', 'prep me for the interview at', 'mock interview me'. Not for finding leads (job-lead-scout) or sending anything."
+description: "Use for the job hunt after a lead is found: tailor a resume and cover letter to one posting (keyword gaps, ATS lint), render a JSON Resume to plain one-column text, track applications through stages with follow-up dates, write company prep notes, run STAR mock interviews on askwright pages, and compare job offers; cr.py runs each step. Use on 'tailor my resume for this job', 'write a cover letter for', 'is my resume ATS-safe', 'track this application', 'what follow-ups are due', 'prep me for the interview at', 'mock interview me', 'which offer is better', 'what should I ask for'. Not for finding leads (job-lead-scout) or sending anything."
 ---
 
 # careerwright
@@ -29,6 +29,7 @@ Three short paragraphs, under 300 words: why this company (one concrete fact fro
 - `cr.py track add --company X --title Y --link URL [--stage applied]`; `track move <id> --stage screen --note "..."` sets the next follow-up date by stage (applied 7 days, screen 5, interview 3, offer 2; `--follow-up DATE` overrides).
 - `cr.py track list` (open ones), `track due --days 2` (follow-ups due and wishlist entries untouched 14 days).
 - `cr.py track import-leads leads.md` pulls `**Company — Title** ... link ... status: x` lines from a lead list into the wishlist, skipping rejected ones and duplicates.
+- After a rejection, `track move <id> --stage rejected --follow-up <about six months on>` brings the company back on the due list. A closed entry without a date stays silent.
 - Stages: wishlist, applied, screen, interview, offer, accepted, rejected, withdrawn, archived. Never delete an entry; move it to a closed stage.
 - When a follow-up is due, draft the email in the application folder and say it is ready; the person sends it.
 
@@ -37,6 +38,10 @@ Three short paragraphs, under 300 words: why this company (one concrete fact fro
 1. Company notes (`prep.md` in the application folder): what they sell and to whom, size and funding or public status, recent news from the last six months, the team's stack from the posting and their engineering blog, interview process reports, and three questions to ask them. Cite each fact with its link and date. Template: [references/prep.md](references/prep.md).
 2. Mock interview: first run `cr.py weak` to see which STAR parts and question types scored lowest before. Then `cr.py interview --role "<title>" --posting posting.txt --count 5 --focus-weak --out q.json` writes STAR questions as askwright `text` questions. Start a set with askwright's `ask.py new`, `ask.py add <set> q.json`, lint, serve, and give the link. When answered, read them back, run `cr.py score answer.txt --log --type <question id> [--app <id>]` on each (the log goes to `CAREERWRIGHT_HOME/practice.jsonl`; for `failure` and `tradeoff` it also notes an answer that never looks back, a hint to check against the answer's last lines), and return a short critique and a tighter version to rehearse out loud (spoken rehearsal beats reading).
 3. Behavioural questions follow the posting's stated values; technical ones follow its named tools.
+
+## Offer
+
+Put each offer into `offers.json` in the home (`cr.py offer --example` prints one) and run `cr.py offer offers.json`: cash, bonus and stock a year apart from each other, what the offer leaves open, the first deadline. Get those answers before anybody compares or signs. What to ask for, how, and what the risk is: [references/offer.md](references/offer.md). Draft the message; the person sends it.
 
 ## Maintenance
 
