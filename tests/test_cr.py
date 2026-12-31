@@ -180,6 +180,13 @@ def test_score_knows_actions_and_results_in_other_words(tmp_path):
     p.write_text("In 2023 we had 4 teams, which was a lot. I was new and I worked at the bank. I felt lost. It went on. Nobody helped. That was that.", encoding="utf-8")
     parts = json.loads(run("score", p, "--json").stdout)["parts"]
     assert not parts["action"] and not parts["result"]
+    story = "Our import failed twice a week. i read the logs, then i called the supplier. "
+    for end, result in (("I ran 12 tests on 3 servers.", False), ("I cut the time by 40%.", True), ("The import takes 4 minutes now.", True),
+                        ("It has failed once in 9 months. Two teams took the format over. The lesson was to ask early. I learned that a call beats a ticket.", True),
+                        ("Everybody was glad.", False)):
+        p.write_text(story + end, encoding="utf-8")
+        parts = json.loads(run("score", p, "--json").stdout)["parts"]
+        assert parts["action"] and parts["result"] is result, end
 
 
 def test_a_closed_entry_with_a_date_is_due(tmp_path):
@@ -193,6 +200,20 @@ def test_a_closed_entry_with_a_date_is_due(tmp_path):
     assert "try again #1" in run("track", "due", "--file", f, "--days", "400", "--today", "2026-12-30").stdout
     run("track", "move", "1", "--file", f, "--stage", "rejected", "--today", "2027-07-01")
     assert "nothing due" in run("track", "due", "--file", f, "--days", "400", "--today", "2027-07-01").stdout
+
+
+def test_a_date_of_the_persons_own_when_adding_and_a_bad_one_in_the_file(tmp_path):
+    f = tmp_path / "t.json"
+    run("track", "add", "--file", f, "--company", "A", "--title", "Dev", "--stage", "offer", "--follow-up", "2027-01-20", "--today", "2027-01-01")
+    run("track", "add", "--file", f, "--company", "B", "--title", "Dev", "--stage", "applied", "--today", "2027-01-01")
+    assert "follow up #1" not in run("track", "due", "--file", f, "--today", "2027-01-19").stdout
+    assert "follow up #1" in run("track", "due", "--file", f, "--today", "2027-01-20").stdout
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["applications"][0]["follow_up"] = "next week"
+    f.write_text(json.dumps(d), encoding="utf-8")
+    r = run("track", "due", "--file", f, "--today", "2027-01-20")
+    assert r.returncode == 0 and "follow up #2" in r.stdout and "#1 A: follow_up is no date: next week" in r.stderr
+    assert json.loads(f.read_text(encoding="utf-8")) == d
 
 
 def offers(tmp_path, *rows, args=()):
@@ -239,6 +260,18 @@ def test_what_an_offer_leaves_out_is_asked(tmp_path):
     assert "new grants after year 4" in offers(tmp_path, BACK, args=("--years", "5")).stdout
 
 
+def test_offers_over_a_short_stay_past_deadlines_and_names_from_abroad(tmp_path):
+    out = offers(tmp_path, BACK, args=("--years", "1", "--today", "2027-02-11")).stdout
+    # 160,000 + 60,000 + 3,200 - 1,800; the second part of the signing bonus falls due after the year
+    assert "221,400" in out and "45,000 of the signing bonus comes after year 1 and is left out" in out
+    assert "the deadline 2027-02-10 has passed" in out
+    assert "first deadline: Front" in offers(tmp_path, BACK, FRONT, args=("--today", "2027-02-11")).stdout
+    out = offers(tmp_path, {**BACK, "stock": {"value": 1000, "kind": "RSU"}}).stdout
+    assert "shares or options" not in out
+    r = offers(tmp_path, {**BACK, "company": "\u682a\u5f0f Za\u017c"})
+    assert r.returncode == 0 and "Traceback" not in r.stderr
+
+
 def test_offers_that_cannot_be_read(tmp_path):
     for bad, word in (({"company": "X"}, "yearly salary"), ({"salary": 1}, "company name"), ({**BACK, "salary": "160k"}, "a number of 0 or more"),
                       ({**BACK, "salary": -1}, "a number of 0 or more"), ({**BACK, "salary": 10 ** 400}, "a number of 0 or more"), ({**BACK, "salary": float("nan")}, "a number of 0 or more"),
@@ -247,9 +280,13 @@ def test_offers_that_cannot_be_read(tmp_path):
                       ({**BACK, "written": "no"}, "true or false"), ("Back", "company name")):
         r = offers(tmp_path, bad)
         assert r.returncode == 2 and word in r.stderr and "Traceback" not in r.stderr, (bad, r.stderr)
-    assert "different currencies" in offers(tmp_path, {**BACK, "currency": "EUR"}, FRONT).stderr
+    assert "different currencies" in offers(tmp_path, {**BACK, "currency": "EUR"}, {**FRONT, "currency": "USD"}).stderr
+    assert "give it for each" in offers(tmp_path, {**BACK, "currency": "EUR"}, FRONT).stderr
+    assert offers(tmp_path, {**BACK, "currency": "usd "}, {**FRONT, "currency": "USD"}).returncode == 0
+    for bad, word in (({**BACK, "currency": ["USD"]}, "a code"), ({**BACK, "salary": 62}, "no yearly amount"), ({**BACK, "bonus": 10}, '"10%"'), ({**BACK, "bonus": 0.15}, '"15%"')):
+        r = offers(tmp_path, bad)
+        assert r.returncode == 2 and word in r.stderr, (bad, r.stderr)
     assert "--years" in offers(tmp_path, BACK, args=("--years", "0")).stderr
-    assert "over 1" in offers(tmp_path, BACK, args=("--years", "1")).stderr
     p = tmp_path / "x.json"
     for raw in ("", "[]", "{}", "3"):
         p.write_text(raw, encoding="utf-8")

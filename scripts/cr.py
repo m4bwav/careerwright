@@ -322,6 +322,11 @@ def cmd_track(a):
     data = load(path)
     apps = data["applications"]
     day = today(a)
+    if a.follow_up:
+        try:
+            a.follow_up = dt.date.fromisoformat(a.follow_up).isoformat()
+        except ValueError:
+            die(f"--follow-up is no date: {a.follow_up} (write 2027-06-30)")
     if a.action == "add":
         if not a.company or not a.title:
             die("add needs --company and --title")
@@ -329,7 +334,7 @@ def cmd_track(a):
             die(f"already tracked: {a.link}")
         stage = a.stage or "wishlist"
         x = {"id": next_id(apps), "company": a.company, "title": a.title, "link": a.link or "", "stage": stage,
-             "created": day.isoformat(), "updated": day.isoformat(), "follow_up": follow_up(stage, day),
+             "created": day.isoformat(), "updated": day.isoformat(), "follow_up": a.follow_up or follow_up(stage, day),
              "history": [{"date": day.isoformat(), "stage": stage, "note": a.note or ""}]}
         apps.append(x)
         save(path, data)
@@ -338,11 +343,6 @@ def cmd_track(a):
         if not a.id or not a.stage:
             die("move needs an id and --stage")
         x = find(apps, a.id)
-        if a.follow_up:
-            try:
-                a.follow_up = dt.date.fromisoformat(a.follow_up).isoformat()
-            except ValueError:
-                die(f"--follow-up is no date: {a.follow_up} (write 2027-06-30)")
         x["stage"], x["updated"] = a.stage, day.isoformat()
         x["follow_up"] = a.follow_up or follow_up(a.stage, day)
         x["history"].append({"date": day.isoformat(), "stage": a.stage, "note": a.note or ""})
@@ -359,6 +359,14 @@ def cmd_track(a):
             print(f"#{x['id']:<3} {x['stage']:<9} {x['company']}: {x['title']}" + (f"  (follow up {x['follow_up']})" if x.get("follow_up") else ""))
     elif a.action == "due":
         horizon = day + dt.timedelta(days=a.days)
+        for x in apps:  # 0.3.1 took any text for a date; one such entry must not stop the list
+            for k in ("follow_up", "updated"):
+                try:
+                    if x.get(k) or k == "updated":
+                        dt.date.fromisoformat(x.get(k))
+                except (TypeError, ValueError):
+                    print(f"#{x.get('id')} {x.get('company')}: {k} is no date: {x.get(k)}; set it again with track move {x.get('id')} --stage {x.get('stage')} --follow-up DATE", file=sys.stderr)
+                    x[k] = None if k == "follow_up" else day.isoformat()
         rows = [x for x in apps if x["stage"] not in CLOSED and x.get("follow_up") and dt.date.fromisoformat(x["follow_up"]) <= horizon]
         # a closed one is listed only for a date the person gave it: when to try again, a start date
         again = [x for x in apps if x["stage"] in CLOSED and x.get("follow_up") and dt.date.fromisoformat(x["follow_up"]) <= horizon]
@@ -461,18 +469,36 @@ def cmd_interview(a):
 # "I" with one of these tells how things stood; any other "I" + verb is taken for something the person did.
 NO_ACTION = set("""was were am be been being had have having need needed want wanted know knew think thought feel felt like
 liked love loved joined believe believed remember remembered realized realised noticed saw heard got understand understood could
-would should can did didn do don never always still often usually hope hoped expected faced may might will""".split())
+would should can did didn do don never always still often usually hope hoped expected faced may might will learned learnt became
+spent see saw found haven hadn wasn couldn wouldn isn aren value valued enjoy enjoyed admire expect prefer preferred appreciate
+appreciated suspected assumed wondered agreed disagreed lacked lack struggled failed lost underestimated graduated majored aim tend
+now once""".split())
 
 
 def own_actions(text):
     """Where the person says what they did: the word count before each "I built", "I called"."""
-    return [len(text[: m.start()].split()) for m in re.finditer(r"\bI (?:(?:\w+ly|then|also|first) )?([a-z]+)(?: (at|for|as|in)\b)?", text)
+    return [len(text[: m.start()].split()) for m in re.finditer(r"\b[Ii]:? (?:\(?1[.)] )?(?:(?:\w+ly|then|also|first) )?([a-z]+)(?: (at|for|as|in)\b)?", text)
             if m[1] not in NO_ACTION and not (m[1] == "worked" and m[2])]
 
 
 def before_action(text):
     """Share of the words that stand before the first thing the person says they did (1.0: there is none)."""
     return (own_actions(text) or [len(text.split())])[0] / max(1, len(text.split()))
+
+
+# "I cut it by 40%" is a step and an outcome in one
+OUTCOME_RE = re.compile(r"\b[Ii] (?:\w+ly )?(?:cut|reduced|increased|raised|improved|saved|lowered|grew|won|earned|sold|shipped|delivered|finished|passed|hit)\b"
+                        r"|\b(?:which|so|and) (?:that )?(?:it |we |they )?(?:cut|reduced|increased|raised|improved|saved|lowered|dropped|fell|grew|rose)\b"
+                        r"|\b(?:down|up) (?:to|by|from)\b|\bfrom \S*\d.{0,25}? to \S*\d")
+
+
+def has_result(text):
+    """A number in one of the last three sentences before the look back, unless the sentence only tells a step ("I ran 12 tests")."""
+    end = re.split(r"(?<=[.!?])\s+", text.strip())
+    for _ in range(3):
+        if len(end) > 3 and LOOKBACK_RE.search(end[-1]) and not re.search(r"\d", end[-1]):
+            end.pop()
+    return any(re.search(r"\d", s) and (OUTCOME_RE.search(s) or not own_actions(s)) for s in end[-3:])
 
 
 def score_star(text, qtype=None):
@@ -484,7 +510,7 @@ def score_star(text, qtype=None):
         "situation": bool(re.search(r"\b(when|at [A-Z]?\w+|we were|the team|our|in 20\d\d|last year)\b", low)),
         "task": bool(re.search(r"\b(needed to|had to|goal|my job|responsible|asked to|task)\b", low)),
         "action": len(own_actions(text)) >= 2,
-        "result": bool(re.search(r"\d", " ".join(sentences[-3:]))),  # a number near the end; one in the situation is no result
+        "result": has_result(text),
     }
     words = len(text.split())
     notes = [f"missing {k}" for k, v in parts.items() if not v]
@@ -651,6 +677,8 @@ def read_offer(o, i, years):
     if "salary" not in o:
         die(f"{who}: needs a yearly salary")
     salary = _money(o["salary"], f"{who}, salary")
+    if 0 < salary < 1000:
+        die(f"{who}, salary: {salary:g} is no yearly amount; write it out in full (an hourly rate: times the hours you will be paid for in a year)")
     ask, bonus, pct = [], 0.0, 0.0
     if o.get("bonus") is None:
         ask.append("the yearly bonus: the target, and what was paid in the last years")
@@ -662,10 +690,11 @@ def read_offer(o, i, years):
         bonus = salary * pct
     else:
         bonus = _money(o["bonus"], f"{who}, bonus")
+        if 0 < bonus <= 100:
+            die(f"{who}, bonus: {bonus:g} a year? For a share of the salary write \"{bonus * 100 if bonus < 1 else bonus:g}%\"")
     signing = o.get("signing") or 0
     signing = [_money(x, f"{who}, signing") for x in signing] if isinstance(signing, list) else [_money(signing, f"{who}, signing")]
-    if len(signing) > years:
-        die(f"{who}, signing: {len(signing)} yearly parts, but the comparison is over {years}")
+    unpaid = sum(signing[years:])  # parts that fall due after the years compared
     if sum(signing) and not o.get("repay"):
         ask.append("whether the signing bonus is paid back when you leave, and until when")
     once = _money(o.get("relocation_cash") or 0, f"{who}, relocation_cash")
@@ -678,7 +707,8 @@ def read_offer(o, i, years):
     if stock:
         if not isinstance(stock, dict) or set(stock) - STOCK_KEYS or "value" not in stock:
             die(f"{who}, stock: an object with value (the whole grant), vest (percent for each year) and kind (shares or options)")
-        value, kind = _money(stock["value"], f"{who}, stock value"), str(stock.get("kind") or "")
+        value, kind = _money(stock["value"], f"{who}, stock value"), str(stock.get("kind") or "").strip().lower()
+        kind = {"rsu": "shares", "rsus": "shares", "share": "shares", "option": "options", "iso": "options", "nso": "options"}.get(kind, kind)
         if stock.get("vest") is None:
             ask.append("the vesting schedule: how much of the grant in each year, and any cliff. Taken here as 25% a year")
             vest = [25.0] * 4
@@ -698,6 +728,9 @@ def read_offer(o, i, years):
         die(f"{who}, written: true or false, not {json.dumps(o['written'])}")
     if not o.get("written"):
         ask.append("the offer in writing")
+    currency = o.get("currency")
+    if currency is not None and not isinstance(currency, str):
+        die(f"{who}, currency: a code such as \"USD\", not {json.dumps(currency)}")
     due = None
     if o.get("decide_by"):
         try:
@@ -710,7 +743,8 @@ def read_offer(o, i, years):
              "stock": value * vest[y] / 100 if y < len(vest) else 0.0} for y in range(years)]
     mean = {k: sum(r[k] for r in rows) / years for k in ("cash", "bonus", "stock")}
     return {"company": who, "salary": salary, "bonus_share": pct, "years": rows, "mean": mean, "all": sum(mean.values()), "kind": kind,
-            "decide_by": due.isoformat() if due else None, "repay": o.get("repay"), "ask": ask, "currency": o.get("currency")}
+            "decide_by": due.isoformat() if due else None, "repay": o.get("repay"), "ask": ask,
+            "currency": (currency or "").strip().upper() or None, "signing_later": unpaid}
 
 
 def cmd_offer(a):
@@ -731,8 +765,10 @@ def cmd_offer(a):
     if not isinstance(rows, list) or not rows:
         die(f"{a.offers}: needs a list \"offers\" (--example prints one)")
     got = [read_offer(o, i + 1, a.years) for i, o in enumerate(rows)]
-    if len({g["currency"] for g in got}) > 1:
-        die("the offers are in different currencies: convert them first")
+    coins = {g["currency"] for g in got}
+    if len(coins) > 1:
+        die(f"the offers are in different currencies ({', '.join(sorted(coins - {None}))}): convert them first"
+            if None not in coins else "some offers name a currency and others none: give it for each")
     names = Counter(g["company"] for g in got)
     for i, g in enumerate(got):
         if names[g["company"]] > 1:
@@ -750,6 +786,10 @@ def cmd_offer(a):
     if high is not top and high["salary"] > top["salary"]:
         notes.append(f"{high['company']} has the highest salary, and {top['company']} the larger package")
     for g in got:
+        if g["signing_later"]:
+            notes.append(f"{g['company']}: {g['signing_later']:,.0f} of the signing bonus comes after year {a.years} and is left out")
+        if g["decide_by"] and g["decide_by"] < today(a).isoformat():
+            notes.append(f"{g['company']}: the deadline {g['decide_by']} has passed; ask whether the offer still stands")
         first, last = g["years"][0], g["years"][-1]
         drop = first["cash"] - last["cash"]
         if drop > 0.05 * first["cash"]:
@@ -770,7 +810,7 @@ def cmd_offer(a):
     print("cash: salary, one-time payments and retirement match, less health premiums. bonus: the target, not promised. stock: their value, not sure.")
     for n in notes:
         print(f"- {n}")
-    dated = sorted((g["decide_by"], g["company"]) for g in got if g["decide_by"])
+    dated = sorted((g["decide_by"], g["company"]) for g in got if g["decide_by"] and g["decide_by"] >= today(a).isoformat())
     if dated and len(got) > 1:
         print(f"- first deadline: {dated[0][1]}, {dated[0][0]}")
     for g in total:
@@ -812,11 +852,15 @@ def main(argv=None):
     s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
     o = sub.add_parser("offer", help="compare job offers over some years, cash and stock apart")
     o.add_argument("offers", nargs="?", help="JSON file with a list \"offers\""); o.add_argument("--years", type=int, default=4)
-    o.add_argument("--example", action="store_true", help="print an offers file"); o.add_argument("--json", action="store_true"); o.set_defaults(fn=cmd_offer)
+    o.add_argument("--example", action="store_true", help="print an offers file"); o.add_argument("--json", action="store_true")
+    o.add_argument("--today", help=argparse.SUPPRESS); o.set_defaults(fn=cmd_offer)
     w = sub.add_parser("weak", help="STAR parts and question types with the lowest mean score")
     w.add_argument("--last", type=int, help="only the last N logged answers")
     w.add_argument("--json", action="store_true"); w.set_defaults(fn=cmd_weak)
     a = p.parse_args(argv)
+    for f in (sys.stdout, sys.stderr):  # a name the console's code page lacks is no reason to stop
+        if hasattr(f, "reconfigure"):
+            f.reconfigure(errors="replace")
     a.fn(a)
 
 
