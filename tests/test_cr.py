@@ -4,6 +4,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CR = ROOT / "scripts" / "cr.py"
 FX = Path(__file__).parent / "fixtures"
@@ -335,7 +337,8 @@ def test_weak_ranks_logged_result_first(tmp_path):
     qs = json.loads(out.read_text(encoding="utf-8"))["questions"]
     assert qs[0]["id"] == "pressure" and len(qs) == 3
     r = run("interview", "--count", "3", "--tech", "0", "--out", out, env=env)
-    assert json.loads(out.read_text(encoding="utf-8"))["questions"][0]["id"] == "conflict"
+    qs = json.loads(out.read_text(encoding="utf-8"))["questions"]
+    assert [q["id"] for q in qs] == ["opener", "conflict", "failure", "ownership"]
 
 
 def test_weak_with_no_log(tmp_path):
@@ -409,3 +412,92 @@ def test_a_file_that_is_no_tracker(tmp_path):
             r = run(*call, env=env)
             assert r.returncode == 2 and "not a tracker file" in r.stderr, (raw, r.stderr)
         assert f.read_text(encoding="utf-8") == raw
+
+
+OPENER_GOOD = ("I'm a backend developer at a parcel firm. Before that I spent four years at a bank, where I rebuilt the "
+               "payment queue and cut failed transfers by 30%. I like work where a fault costs somebody money. I'm now "
+               "looking for a role with more say in the design, and your team owns its services from end to end.")
+
+
+def _opener(tmp_path, text, *extra, env=None):
+    p = tmp_path / "o.txt"
+    p.write_text(text, encoding="utf-8")
+    r = run("score", p, "--type", "opener", "--json", *extra, env=env)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_opener_is_read_by_its_own_parts(tmp_path):
+    d = _opener(tmp_path, OPENER_GOOD)
+    assert d["score"] == 4 and set(d["parts"]) == {"now", "before", "number", "why this job"}
+    assert not any("missing" in n for n in d["notes"])
+    no_end = OPENER_GOOD[: OPENER_GOOD.index(" I'm now looking")]
+    d = _opener(tmp_path, no_end)
+    assert not d["parts"]["why this job"] and any("no set phrase for it" in n for n in d["notes"])
+    d = _opener(tmp_path, "I have 12 years of experience and I graduated in 2014.")
+    assert not d["parts"]["number"] and d["parts"]["before"]
+    assert _opener(tmp_path, "The weather is fine today.")["score"] == 0
+    assert _opener(tmp_path, "")["score"] == 0
+
+
+@pytest.mark.parametrize("end, there", [
+    ("That is why this senior role stood out to me.", True), ("I want to lead a team again.", True),
+    ("What pulls me toward Alder is the scale.", True), ("I think I am a good fit.", True),
+    ("My next role at Birch was harder.", False), ("During this internship I worked with Kafka.", False),
+    ("I worked on the appeal module and the job of sorting parcels.", False), ("I am always eager to learn and grow.", False),
+])
+def test_opener_end_says_why_this_job(tmp_path, end, there):
+    assert _opener(tmp_path, "I'm a tester. I wrote 40 checks. " + end)["parts"]["why this job"] is there
+
+
+def test_opener_shows_what_the_guess_goes_by_and_the_reader_decides(tmp_path):
+    own_words = "I do the books for three practices. Before that I was at a tax firm and handled 200 returns. That's why I applied."
+    d = _opener(tmp_path, own_words)
+    assert d["parts"] == {"now": True, "before": True, "number": True, "why this job": False}
+    assert any("That's why I applied." in n and "--why yes" in n for n in d["notes"]) and not any("does not say why" in n for n in d["notes"])
+    d = _opener(tmp_path, own_words, "--why", "yes")
+    assert d["score"] == 4 and not any("why" in n for n in d["notes"])
+    no_reason = "I'm a carpenter. I built 31 kitchens. One customer said my team was the perfect fit for her house. I kept it."
+    d = _opener(tmp_path, no_reason)
+    assert d["parts"]["why this job"] and any("perfect fit for her house" in n and "--why no" in n for n in d["notes"])
+    d = _opener(tmp_path, no_reason, "--why", "no")
+    assert not d["parts"]["why this job"] and any("does not say why you want this job" in n for n in d["notes"])
+
+
+def test_why_is_for_the_opener_only(tmp_path):
+    r = run("score", FX / "answer.txt", "--type", "conflict", "--why", "yes", env=_env(tmp_path))
+    assert r.returncode == 2 and "--type opener" in r.stderr
+
+
+@pytest.mark.parametrize("text, now, before", [
+    ("I drive a truck. Before that I was in the army.", True, True), ("I do the accounts. Before that I ran a shop.", True, True), ("I did two years of college.", False, True),
+    ("I was born in Leeds.", False, False), ("I mostly look after the night desk.", True, True),
+])
+def test_opener_sees_other_trades(tmp_path, text, now, before):
+    p = _opener(tmp_path, text)["parts"]
+    assert (p["now"], p["before"]) == (now, before)
+
+
+def test_opener_length_notes(tmp_path):
+    assert any("short" in n for n in _opener(tmp_path, "I'm a tester.")["notes"])
+    assert any("long" in n for n in _opener(tmp_path, "I wrote a test. " * 80)["notes"])
+
+
+def test_opener_log_stays_out_of_the_star_means(tmp_path):
+    env = _env(tmp_path / "home")
+    _opener(tmp_path, "I'm a tester.", "--log", env=env)
+    run("score", FX / "answer.txt", "--type", "conflict", "--log", env=env)
+    d = json.loads(run("weak", "--json", env=env).stdout)
+    assert {p["part"] for p in d["star_parts"]} == {"situation", "task", "action", "result"} and all(p["n"] == 1 for p in d["star_parts"])
+    assert d["question_types"][0] == {"type": "opener", "mean": 1.0, "n": 1}
+    out = tmp_path / "q.json"
+    run("interview", "--count", "3", "--tech", "0", "--focus-weak", "--out", out, env=env)
+    qs = json.loads(out.read_text(encoding="utf-8"))["questions"]
+    assert [q["id"] for q in qs] == ["opener", "conflict", "failure"]
+    assert "STAR shape: " not in qs[0]["background"] and "STAR shape: " in qs[1]["background"]
+
+
+def test_count_zero_asks_only_about_the_tools(tmp_path):
+    out = tmp_path / "q.json"
+    run("interview", "--posting", FX / "posting.txt", "--count", "0", "--out", out)
+    assert all(q["id"].startswith("tech-") for q in json.loads(out.read_text(encoding="utf-8"))["questions"])

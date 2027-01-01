@@ -72,3 +72,10 @@ Testing (is the advice right):
 - Sources: the book above; https://www.nber.org/papers/w33903; https://www.cooley.com/news/insight/2026/2026-10-08-california-amends-stay-or-pay-law-to-january-1-2027-and-expands-exceptions; https://huggingface.co/datasets/shristi79/Popular_Interview_questions_and_answers (test answers)
 - Magnitude: moderate
 - Applied: `cr.py offer`, `cr.py score`, `cr.py track due`, references/offer.md
+
+### R-20270101-1 · 2027-01-01 · The opening question and the person behind the posting (Michael Thompson, Shy by Design)
+- Summary: twelve habits of a career coach who stutters, mostly memoir. Usable: write out answers to the common questions before saying them (ch. 4), have "tell me about yourself" ready (ch. 2, 5), one aim per message and an easy no (ch. 5), a note on each person after an answer (ch. 6), acquaintances before strangers (ch. 8). Checked against papers, abstracts only: Burks and others 2015 (nine firms, referred applicants more likely to be hired), Brown and others (one firm, the same, stronger at lower skill levels), Rajkumar and others 2022 (LinkedIn experiments over five years: an inverted U, moderately weak ties best), so the book's plain "weak ties" is too simple. The opener check was measured on 209 first-person answers from public repositories: 148 to write it, 61 from other repositories after it was fixed; after those, one more round of wording (bare "the job" no longer counts). A second reader then wrote 20 answers in the words of nurses, electricians, teachers, drivers and the like: the phrase rule was right on 4 of 20, so it became a guess shown with its evidence, and the reader says with `--why` what the ending does.
+- Track: subject
+- Sources: https://doi.org/10.1093/qje/qjv010, https://doi.org/10.1086/682338, https://doi.org/10.1126/science.abl4476
+- Magnitude: minor
+- Applied: `cr.py interview` and `score --type opener`, references/letters.md, SKILL.md. Not applied: contact dates per person in the tracker (nobody has used the tracker long enough to show the need), a message every two weeks (the source is about friendship).
