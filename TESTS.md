@@ -4,7 +4,7 @@ Related: [RESEARCH.md](RESEARCH.md), [CHANGELOG.md](CHANGELOG.md), [LEARNINGS.md
 
 Unit tests: `python -m pytest -q` (cr.py, made-up resume, posting and leads).
 
-Skill evals: [evals/evals.json](evals/evals.json), four cases (one trigger, one decoy, two actions). Run with evergreen-test: three runs with the skill and a no-skill baseline.
+Skill evals: [evals/evals.json](evals/evals.json), six cases (one trigger, one decoy, four actions; `action-offer` and `action-opener` are written and not run). Run with evergreen-test: three runs with the skill and a no-skill baseline.
 
 ## Runs
 

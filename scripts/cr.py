@@ -422,6 +422,22 @@ BEHAVIOURAL = [
     ("tradeoff", "Tell me about a time you chose speed over quality, or the other way round. Would you choose the same again?"),
 ]
 
+# The question most interviews open with. It asks for no story, so the STAR parts do not fit it: score --type opener reads
+# it by four parts of its own. Michael Thompson, Shy by Design, ch. 2 and 5 names it as the one to have ready.
+OPENER = ("opener", "Tell me about yourself. What do you do now, what have you done that matters for this job, and why do you want it?")
+OPENER_NOW = re.compile(r"\b(?:I['’]?m|I am|my name is|I['’]ve been|I have been|currently|right now|at the moment|these days|years?\b.{0,20}\bexperience"
+                        r"|I (?:now )?(?:work|lead|run|manage|own|build|study|teach|design))\b", re.I)
+OPENER_PAST = re.compile(r"\bI(?:['’]ve| have)(?: \w+ly| also| been)? (?:\w+ed|\w+ing|built|led|run|written|spent|taught|grown|held|made|done)\b"
+                         r"|\byears?\b.{0,20}\bexperience|\bgraduated\b|\bcompleted\b", re.I)
+OPENER_AHEAD = re.compile(
+    r"\b(?:looking for (?:a|an|my|roles?|opportunit\w+|work|startup|somewhere)|(?:am|now|['’]m|currently) looking (?:for|to)|looks? forward to|looking forward to"
+    r"|(?:['’]m|am) excited (?:about|to|by)|excites me about (?:this|the|your|working|joining)"
+    r"|(?:interested in|(?:keen|eager) (?:on|to)) (?:this|your|join\w*|mov\w*|enter\w*|begin|start|contribut\w+|work(?:ing)? (?:at|with|for)|roles?|opportunit\w+|bring\w*|apply\w*)"
+    r"|my next (?:step|role|chapter|challenge|move)(?! (?:at|as|was|came))|next step in my career|target(?:ing)? (?:\S+ ){0,3}roles?"
+    r"|(?<!during )(?<!in )(?:this (?:\S+ ){0,4}(?:role|position|job|opportunity|internship)|the (?:\S+ ){1,4}(?:role|position))(?! (?:I|was|involved)\b)|now seeking|(?:perfect|strong|good|great) fit|pull(?:s|ed) me to(?:wards?)?"
+    r"|your (?:\S+ )?(?:team|company|mission|product|role|organi[sz]ation|platform)|join(?:ing)? (?:your|the team|you)|work(?:ing)? here|asset to|aligns? (?:\w+ ){0,2}with (?:my|your|this|the)"
+    r"|I(?: would|['’]d) (?:like|love) to|I (?:now )?want to|hop(?:e|ing) to|my goal|why I(?:['’]m| am) here|if you hire me|drew me to|attracted (?:me )?to|appeals to me)\b", re.I)
+
 # Question ids whose text also asks for a look back (what changed afterwards, would you choose the same
 # again). The STAR parts alone score an answer that skips that half as complete. Idea from the MIT-licensed
 # Awesome-Automation-Robotics-Interview-QA behavioural answer frameworks, which close on the process change
@@ -446,8 +462,19 @@ def cmd_interview(a):
         qs.append((f"tech-{slug}", f"The posting stresses {t}. Walk me through the hardest thing you have built or fixed with {t}. What did you do yourself?"))
     if a.focus_weak:
         qs = focus_weak(qs, a.count)
+    elif a.count > 0:
+        qs.insert(0, OPENER)
     out = []
     for key, q in qs:
+        if key == "opener":
+            out.append({
+                "id": key, "kind": "text", "title": "Mock interview: the opening question", "question": q,
+                "background": f"Mock interview for {role}. Answer as you would out loud, in one to two minutes (130 to 250 words). No story is asked for: now, before, why this job.",
+                "why": "Most interviews open with it, so it is the one answer to have ready. It is read for those three parts and one number, not for the STAR shape.",
+                "guess": {"text": "What you do now in one line, the one or two things behind you that match this job, one of them with a number, and why this job is the next step.",
+                          "why": "An outline, not an answer: the facts have to be yours.", "confidence": "low"},
+            })
+            continue
         out.append({
             "id": key[:60],
             "kind": "text",
@@ -529,6 +556,29 @@ def score_star(text, qtype=None):
     return {"parts": parts, "words": words, "score": sum(parts.values()), "reflection": reflection, "notes": notes}
 
 
+def score_opener(text):
+    """Rough check of "tell me about yourself": now, before, one number beyond the years, why this job (looked for in the second half)."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    numbers = [m for m in re.finditer(r"\d[\d,.]*", text) if not re.match(r"\s*\+?\s*(?:years?|yrs?|months?|th|st|nd|rd)\b", text[m.end():], re.I)
+               and not re.fullmatch(r"(?:19|20)\d\d[.,]?", m[0])]
+    parts = {
+        "now": bool(OPENER_NOW.search(" ".join(sentences[:3]))),
+        "before": bool(own_actions(text) or OPENER_PAST.search(text)),
+        "number": bool(numbers),
+        "why this job": bool(OPENER_AHEAD.search(" ".join(sentences[len(sentences) // 2:]))),
+    }
+    words = len(text.split())
+    say = {"now": "no line at the start on what you do now", "before": "nothing you have done is named",
+           "number": "no number beyond the years of experience: give one thing you did its size",
+           "why this job": "the end does not say why you want this job; close on that"}
+    notes = [say[k] for k, v in parts.items() if not v]
+    if words < 60:
+        notes.append(f"short ({words} words): one to two minutes is about 130 to 250")
+    if words > 300:
+        notes.append(f"long ({words} words): over two minutes spoken; keep what matches the posting")
+    return {"parts": parts, "words": words, "score": sum(parts.values()), "reflection": None, "notes": notes}
+
+
 # ---------- practice log ----------
 # Idea: awesome-llm-apps adk_career_coach_agent_memory (Apache-2.0), written fresh.
 # Keep facts about the person (scored answers), not the coach's output, and read
@@ -590,7 +640,7 @@ def focus_weak(qs, count):
         return qs
     _, types = weak_ranking(rows)
     have = {k for k, _ in qs}
-    known = dict(BEHAVIOURAL)
+    known = dict([OPENER, *BEHAVIOURAL])
     for t, _, _ in types:
         if t in have:
             return [q for q in qs if q[0] == t] + [q for q in qs if q[0] != t]
@@ -626,12 +676,13 @@ def cmd_weak(a):
 
 
 def cmd_score(a):
-    res = score_star(read_text(a.answer), a.type)
+    opener = a.type == "opener"
+    res = score_opener(read_text(a.answer)) if opener else score_star(read_text(a.answer), a.type)
     if a.log:
-        if a.type and a.type not in dict(BEHAVIOURAL) and not a.type.startswith("tech-"):
+        if a.type and not opener and a.type not in dict(BEHAVIOURAL) and not a.type.startswith("tech-"):
             print(f"warning: '{a.type}' is not a known question id (use an id from cr.py interview)", file=sys.stderr)
         row = {"date": dt.date.today().isoformat(), "app_id": a.app, "question_type": a.type or "general",
-               "star_part_scores": {k: int(v) for k, v in res["parts"].items()}, "total": res["score"]}
+               "star_part_scores": {} if opener else {k: int(v) for k, v in res["parts"].items()}, "total": res["score"]}
         p = practice_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         load_practice()  # says so, or stops, when the log is damaged
@@ -644,7 +695,7 @@ def cmd_score(a):
     if a.json:
         print(json.dumps(res, indent=2))
     else:
-        print(f"STAR {res['score']}/4, {res['words']} words")
+        print(f"{'opener' if opener else 'STAR'} {res['score']}/4, {res['words']} words")
         for n in res["notes"]:
             print(f"  - {n}")
 
@@ -841,14 +892,14 @@ def main(argv=None):
     t.add_argument("--file", help="tracker JSON (default CAREERWRIGHT_HOME/applications.json)")
     t.add_argument("--today", help=argparse.SUPPRESS); t.set_defaults(fn=cmd_track)
     i = sub.add_parser("interview", help="STAR mock-interview questions for askwright")
-    i.add_argument("--role"); i.add_argument("--posting"); i.add_argument("--count", type=int, default=5, help="behavioural questions")
+    i.add_argument("--role"); i.add_argument("--posting"); i.add_argument("--count", type=int, default=5, help="behavioural questions, after the opening one (0: neither; with --focus-weak the weakest type comes first instead)")
     i.add_argument("--tech", type=int, default=2, help="questions on the posting's named technologies")
     i.add_argument("--focus-weak", action="store_true", help="weakest logged question type first")
     i.add_argument("--out"); i.set_defaults(fn=cmd_interview)
     s = sub.add_parser("score", help="rough STAR rubric for a written answer")
     s.add_argument("answer"); s.add_argument("--json", action="store_true")
     s.add_argument("--log", action="store_true", help="append the score to CAREERWRIGHT_HOME/practice.jsonl")
-    s.add_argument("--type", help="question id from cr.py interview (e.g. conflict, tech-kafka): logged, and failure or tradeoff also checks for a look back")
+    s.add_argument("--type", help="question id from cr.py interview (e.g. conflict, tech-kafka): logged, and failure or tradeoff also checks for a look back, opener (tell me about yourself) has parts of its own")
     s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
     o = sub.add_parser("offer", help="compare job offers over some years, cash and stock apart")
     o.add_argument("offers", nargs="?", help="JSON file with a list \"offers\""); o.add_argument("--years", type=int, default=4)
