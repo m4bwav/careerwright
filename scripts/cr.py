@@ -426,9 +426,12 @@ BEHAVIOURAL = [
 # it by four parts of its own. Michael Thompson, Shy by Design, ch. 2 and 5 names it as the one to have ready.
 OPENER = ("opener", "Tell me about yourself. What do you do now, what have you done that matters for this job, and why do you want it?")
 OPENER_NOW = re.compile(r"\b(?:I['’]?m|I am|my name is|I['’]ve been|I have been|currently|right now|at the moment|these days|years?\b.{0,20}\bexperience"
-                        r"|I (?:now )?(?:work|lead|run|manage|own|build|study|teach|design))\b", re.I)
+                        r"|I (?:now |mostly |mainly |also )?(?:work|lead|run|manage|own|build|study|teach|design|do|drive|cook|sell|make|write|support|handle|train|supervise|oversee|coordinate|look after|care for|take care|help|fix|repair|serve))\b", re.I)
 OPENER_PAST = re.compile(r"\bI(?:['’]ve| have)(?: \w+ly| also| been)? (?:\w+ed|\w+ing|built|led|run|written|spent|taught|grown|held|made|done)\b"
-                         r"|\byears?\b.{0,20}\bexperience|\bgraduated\b|\bcompleted\b", re.I)
+                         r"|\byears?\b.{0,20}\bexperience|\bgraduated\b|\bcompleted\b"
+                         r"|\bbefore (?:that|this)\b|\bpreviously\b|\bI (?:spent|did|was (?:an?|at|in|with|the)|began|started)\b", re.I)
+# Set phrases only: people of other trades end in words of their own ("That's why I applied"), and "the perfect fit for her house"
+# is no reason. So the words it goes by are printed, and --why gives the reader of the answer the last word.
 OPENER_AHEAD = re.compile(
     r"\b(?:looking for (?:a|an|my|roles?|opportunit\w+|work|startup|somewhere)|(?:am|now|['’]m|currently) looking (?:for|to)|looks? forward to|looking forward to"
     r"|(?:['’]m|am) excited (?:about|to|by)|excites me about (?:this|the|your|working|joining)"
@@ -556,22 +559,31 @@ def score_star(text, qtype=None):
     return {"parts": parts, "words": words, "score": sum(parts.values()), "reflection": reflection, "notes": notes}
 
 
-def score_opener(text):
-    """Rough check of "tell me about yourself": now, before, one number beyond the years, why this job (looked for in the second half)."""
+def score_opener(text, why=None):
+    """Rough check of "tell me about yourself": now, before, one number beyond the years, why this job. The last one is a guess
+    from set phrases in the second half, shown with the words it goes by; why ("yes" or "no") is the answer of who read it."""
     sentences = re.split(r"(?<=[.!?])\s+", text.strip())
     numbers = [m for m in re.finditer(r"\d[\d,.]*", text) if not re.match(r"\s*\+?\s*(?:years?|yrs?|months?|th|st|nd|rd)\b", text[m.end():], re.I)
                and not re.fullmatch(r"(?:19|20)\d\d[.,]?", m[0])]
+    half = sentences[len(sentences) // 2:]
+    found = next((x for x in reversed(half) if OPENER_AHEAD.search(x)), None)
+    shown = " ".join((found or sentences[-1]).split())
+    shown = shown if len(shown) <= 200 else shown[:200].rsplit(" ", 1)[0] + " ..."
     parts = {
         "now": bool(OPENER_NOW.search(" ".join(sentences[:3]))),
         "before": bool(own_actions(text) or OPENER_PAST.search(text)),
         "number": bool(numbers),
-        "why this job": bool(OPENER_AHEAD.search(" ".join(sentences[len(sentences) // 2:]))),
+        "why this job": bool(found) if why is None else why == "yes",
     }
     words = len(text.split())
     say = {"now": "no line at the start on what you do now", "before": "nothing you have done is named",
            "number": "no number beyond the years of experience: give one thing you did its size",
            "why this job": "the end does not say why you want this job; close on that"}
-    notes = [say[k] for k, v in parts.items() if not v]
+    notes = [say[k] for k, v in parts.items() if not v and not (k == "why this job" and why is None and words)]
+    if why is None and found:
+        notes.append(f'why this job: guessed from "{shown}". If that gives no reason for this job, score again with --why no')
+    elif why is None and words:
+        notes.append(f'why this job: no set phrase for it in the second half, which ends "{shown}". If that does say why, score again with --why yes; if not, close on it')
     if words < 60:
         notes.append(f"short ({words} words): one to two minutes is about 130 to 250")
     if words > 300:
@@ -677,7 +689,9 @@ def cmd_weak(a):
 
 def cmd_score(a):
     opener = a.type == "opener"
-    res = score_opener(read_text(a.answer)) if opener else score_star(read_text(a.answer), a.type)
+    if a.why and not opener:
+        die("--why belongs to --type opener")
+    res = score_opener(read_text(a.answer), a.why) if opener else score_star(read_text(a.answer), a.type)
     if a.log:
         if a.type and not opener and a.type not in dict(BEHAVIOURAL) and not a.type.startswith("tech-"):
             print(f"warning: '{a.type}' is not a known question id (use an id from cr.py interview)", file=sys.stderr)
@@ -900,6 +914,7 @@ def main(argv=None):
     s.add_argument("answer"); s.add_argument("--json", action="store_true")
     s.add_argument("--log", action="store_true", help="append the score to CAREERWRIGHT_HOME/practice.jsonl")
     s.add_argument("--type", help="question id from cr.py interview (e.g. conflict, tech-kafka): logged, and failure or tradeoff also checks for a look back, opener (tell me about yourself) has parts of its own")
+    s.add_argument("--why", choices=["yes", "no"], help="with --type opener: does the answer say why this job? You read it; without this it is guessed from set phrases")
     s.add_argument("--app", help="application id for the log"); s.set_defaults(fn=cmd_score)
     o = sub.add_parser("offer", help="compare job offers over some years, cash and stock apart")
     o.add_argument("offers", nargs="?", help="JSON file with a list \"offers\""); o.add_argument("--years", type=int, default=4)

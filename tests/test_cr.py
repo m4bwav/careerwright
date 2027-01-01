@@ -433,7 +433,7 @@ def test_opener_is_read_by_its_own_parts(tmp_path):
     assert not any("missing" in n for n in d["notes"])
     no_end = OPENER_GOOD[: OPENER_GOOD.index(" I'm now looking")]
     d = _opener(tmp_path, no_end)
-    assert not d["parts"]["why this job"] and any("why you want this job" in n for n in d["notes"])
+    assert not d["parts"]["why this job"] and any("no set phrase for it" in n for n in d["notes"])
     d = _opener(tmp_path, "I have 12 years of experience and I graduated in 2014.")
     assert not d["parts"]["number"] and d["parts"]["before"]
     assert _opener(tmp_path, "The weather is fine today.")["score"] == 0
@@ -448,6 +448,34 @@ def test_opener_is_read_by_its_own_parts(tmp_path):
 ])
 def test_opener_end_says_why_this_job(tmp_path, end, there):
     assert _opener(tmp_path, "I'm a tester. I wrote 40 checks. " + end)["parts"]["why this job"] is there
+
+
+def test_opener_shows_what_the_guess_goes_by_and_the_reader_decides(tmp_path):
+    own_words = "I do the books for three practices. Before that I was at a tax firm and handled 200 returns. That's why I applied."
+    d = _opener(tmp_path, own_words)
+    assert d["parts"] == {"now": True, "before": True, "number": True, "why this job": False}
+    assert any("That's why I applied." in n and "--why yes" in n for n in d["notes"]) and not any("does not say why" in n for n in d["notes"])
+    d = _opener(tmp_path, own_words, "--why", "yes")
+    assert d["score"] == 4 and not any("why" in n for n in d["notes"])
+    no_reason = "I'm a carpenter. I built 31 kitchens. One customer said my team was the perfect fit for her house. I kept it."
+    d = _opener(tmp_path, no_reason)
+    assert d["parts"]["why this job"] and any("perfect fit for her house" in n and "--why no" in n for n in d["notes"])
+    d = _opener(tmp_path, no_reason, "--why", "no")
+    assert not d["parts"]["why this job"] and any("does not say why you want this job" in n for n in d["notes"])
+
+
+def test_why_is_for_the_opener_only(tmp_path):
+    r = run("score", FX / "answer.txt", "--type", "conflict", "--why", "yes", env=_env(tmp_path))
+    assert r.returncode == 2 and "--type opener" in r.stderr
+
+
+@pytest.mark.parametrize("text, now, before", [
+    ("I drive a truck. Before that I was in the army.", True, True), ("I do the accounts. Before that I ran a shop.", True, True), ("I did two years of college.", False, True),
+    ("I was born in Leeds.", False, False), ("I mostly look after the night desk.", True, True),
+])
+def test_opener_sees_other_trades(tmp_path, text, now, before):
+    p = _opener(tmp_path, text)["parts"]
+    assert (p["now"], p["before"]) == (now, before)
 
 
 def test_opener_length_notes(tmp_path):
